@@ -446,3 +446,10 @@ include::{snippets}/mystery-today/response-fields.adoc[]
 include::{snippets}/mystery-guess/http-request.adoc[]
 include::{snippets}/mystery-guess/request-fields.adoc[]
 include::{snippets}/mystery-guess/http-response.adoc[]
+
+=== 비회원 플레이
+로그인 없이 회원과 같은 오늘의 사건을 같은 규칙으로 푼다. 진행은 암호화된 `progressToken`으로만 주고받고 서버에 저장하지 않으며, 통계·스트릭·포인트는 없다.
+
+operation::mystery-guest-today[]
+
+operation::mystery-guest-guess[]
