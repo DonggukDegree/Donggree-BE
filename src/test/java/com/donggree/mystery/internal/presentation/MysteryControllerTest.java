@@ -23,10 +23,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class MysteryControllerTest extends RestDocsSupport {
     final MysteryQueryService queries = Mockito.mock(MysteryQueryService.class);
     final MysteryCommandService commands = Mockito.mock(MysteryCommandService.class);
+    final MysteryGuestService guests = Mockito.mock(MysteryGuestService.class);
 
     @Override
     protected Object initController() {
-        return new MysteryController(queries, commands);
+        return new MysteryController(queries, commands, guests);
     }
 
     @Override
@@ -120,5 +121,77 @@ class MysteryControllerTest extends RestDocsSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    private com.donggree.mystery.internal.application.readmodel.MysteryGuestReadModel guestView() {
+        var v = view();
+        var guest = new MysteryTodayReadModel(
+                v.gameDate(),
+                v.nextResetAt(),
+                "IN_PROGRESS",
+                v.departments(),
+                v.buildings(),
+                v.methods(),
+                List.of(new MysteryTodayReadModel.Attempt(
+                        1,
+                        new MysteryTodayReadModel.Guess("O0", "O1", "O2"),
+                        false,
+                        "범인은 공과대학 소속이 아니에요.",
+                        "DEPARTMENT")),
+                null,
+                null);
+        return new com.donggree.mystery.internal.application.readmodel.MysteryGuestReadModel(guest, "eyJ...진행 토큰");
+    }
+
+    @Test
+    void 비회원_오늘조회는_통계없이_진행토큰을_돌려준다() throws Exception {
+        SecurityContextHolder.clearContext();
+        given(guests.today(isNull())).willReturn(guestView());
+        mockMvc.perform(RestDocumentationRequestBuilders.post("/api/games/mystery/guest/today")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.today.statistics").doesNotExist())
+                .andExpect(jsonPath("$.result.progressToken").isNotEmpty())
+                .andDo(document(
+                        "mystery-guest-today",
+                        requestFields(fieldWithPath("progressToken")
+                                .type(org.springframework.restdocs.payload.JsonFieldType.STRING)
+                                .optional()
+                                .description("브라우저에 보관한 이전 진행 토큰. 없거나 지난 날짜·위변조 토큰이면 새로 시작")),
+                        responseFields(
+                                fieldWithPath("isSuccess").description("성공 여부"),
+                                fieldWithPath("code").description("응답 코드"),
+                                fieldWithPath("message").description("응답 메시지"),
+                                subsectionWithPath("result.today")
+                                        .description("회원 오늘의 사건과 같은 형식. statistics 없음, 종료 시 answer 포함"),
+                                fieldWithPath("result.progressToken")
+                                        .description("다음 요청에 그대로 보낼 암호화된 진행. 서버는 저장하지 않는다"))));
+    }
+
+    @Test
+    void 비회원_추리는_토큰으로_이어서_판정한다() throws Exception {
+        SecurityContextHolder.clearContext();
+        given(guests.submit(any())).willReturn(guestView());
+        mockMvc.perform(
+                        RestDocumentationRequestBuilders.post("/api/games/mystery/guest/guesses")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"gameDate\":\"2026-11-19\",\"progressToken\":\"eyJ...\",\"departmentId\":\"O0\",\"buildingId\":\"O1\",\"methodId\":\"O2\"}"))
+                .andExpect(status().isOk())
+                .andDo(document(
+                        "mystery-guest-guess",
+                        requestFields(
+                                fieldWithPath("gameDate").description("화면이 받은 게임 날짜. 서버 날짜와 다르면 409(MYSTERY409_1)"),
+                                fieldWithPath("progressToken").optional().description("이전 진행 토큰. 첫 추리면 생략"),
+                                fieldWithPath("departmentId").description("학과 후보 ID"),
+                                fieldWithPath("buildingId").description("장소 후보 ID"),
+                                fieldWithPath("methodId").description("수단 후보 ID")),
+                        responseFields(
+                                fieldWithPath("isSuccess").description("성공 여부"),
+                                fieldWithPath("code").description("응답 코드"),
+                                fieldWithPath("message").description("응답 메시지"),
+                                subsectionWithPath("result.today").description("추리 반영 후 오늘의 사건(통계 없음)"),
+                                fieldWithPath("result.progressToken").description("갱신된 진행 토큰"))));
     }
 }

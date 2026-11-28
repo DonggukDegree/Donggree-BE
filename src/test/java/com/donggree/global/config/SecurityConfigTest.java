@@ -109,8 +109,41 @@ class SecurityConfigTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void 울타리치기_판_발급과_힌트는_비회원도_쓰고_완성과_통계는_로그인이_필요하다() throws Exception {
+        given(fencePuzzleService.issue(5))
+                .willReturn(new com.donggree.fence.internal.application.readmodel.FencePuzzleReadModel(
+                        5, java.util.List.of(), "token", 3));
+        mockMvc.perform(post("/api/games/fence/puzzles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"size\":5}"))
+                .andExpect(status().isOk());
+        given(fencePuzzleService.hint(org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.donggree.fence.internal.application.readmodel.FenceHintReadModel(0, "FENCE", 1, 2));
+        mockMvc.perform(post("/api/games/fence/hints")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"t\",\"state\":\"0\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/games/fence/completions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"t\",\"state\":\"0\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/games/fence/statistics")).andExpect(status().isUnauthorized());
+        // 판 발급만 연 것이 같은 경로의 다른 메서드까지 열지 않았는지 확인한다.
+        mockMvc.perform(get("/api/games/fence/puzzles")).andExpect(status().isUnauthorized());
+    }
+
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private com.donggree.fence.internal.application.FencePuzzleService fencePuzzleService;
+
+    @MockitoBean
+    private com.donggree.fence.internal.application.FenceCommandService fenceCommandService;
+
+    @MockitoBean
+    private com.donggree.fence.internal.application.FenceQueryService fenceQueryService;
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
@@ -120,6 +153,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private com.donggree.mystery.internal.application.MysteryCommandService mysteryCommandService;
+
+    @MockitoBean
+    private com.donggree.mystery.internal.application.MysteryGuestService mysteryGuestService;
 
     @MockitoBean
     private AuthService authService;
@@ -536,5 +572,31 @@ class SecurityConfigTest {
     void role이_없는_토큰은_관리자_경로에_접근할_수_없다() throws Exception {
         mockMvc.perform(get("/api/admin/ping").header("Authorization", bearerWithoutRole()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 추리게임_비회원_경로는_로그인_없이_쓰고_회원_제출은_여전히_로그인이_필요하다() throws Exception {
+        given(mysteryGuestService.today(org.mockito.ArgumentMatchers.isNull()))
+                .willReturn(new com.donggree.mystery.internal.application.readmodel.MysteryGuestReadModel(
+                        new com.donggree.mystery.internal.application.readmodel.MysteryTodayReadModel(
+                                java.time.LocalDate.of(2026, 11, 29),
+                                java.time.Instant.parse("2026-11-29T15:00:00Z"),
+                                "NOT_STARTED",
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                null,
+                                null),
+                        "t"));
+        mockMvc.perform(post("/api/games/mystery/guest/today")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/games/mystery/today/guesses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/games/mystery/guest/today")).andExpect(status().isUnauthorized());
     }
 }
