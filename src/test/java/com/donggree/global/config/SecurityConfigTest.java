@@ -122,6 +122,9 @@ class SecurityConfigTest {
     private com.donggree.mystery.internal.application.MysteryCommandService mysteryCommandService;
 
     @MockitoBean
+    private com.donggree.mystery.internal.application.MysteryGuestService mysteryGuestService;
+
+    @MockitoBean
     private AuthService authService;
 
     @MockitoBean
@@ -536,5 +539,31 @@ class SecurityConfigTest {
     void role이_없는_토큰은_관리자_경로에_접근할_수_없다() throws Exception {
         mockMvc.perform(get("/api/admin/ping").header("Authorization", bearerWithoutRole()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 추리게임_비회원_경로는_로그인_없이_쓰고_회원_제출은_여전히_로그인이_필요하다() throws Exception {
+        given(mysteryGuestService.today(org.mockito.ArgumentMatchers.isNull()))
+                .willReturn(new com.donggree.mystery.internal.application.readmodel.MysteryGuestReadModel(
+                        new com.donggree.mystery.internal.application.readmodel.MysteryTodayReadModel(
+                                java.time.LocalDate.of(2026, 11, 29),
+                                java.time.Instant.parse("2026-11-29T15:00:00Z"),
+                                "NOT_STARTED",
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                null,
+                                null),
+                        "t"));
+        mockMvc.perform(post("/api/games/mystery/guest/today")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/games/mystery/today/guesses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/games/mystery/guest/today")).andExpect(status().isUnauthorized());
     }
 }

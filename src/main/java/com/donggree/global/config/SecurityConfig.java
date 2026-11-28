@@ -92,6 +92,12 @@ public class SecurityConfig {
                     if (isLocal) {
                         auth.requestMatchers("/auth/test-login").permitAll();
                     }
+                    // 정각원의 비밀 비회원 플레이. 진행은 토큰으로만 오가고 DB·통계·포인트를 쓰지 않는다.
+                    auth.requestMatchers(
+                                    HttpMethod.POST,
+                                    "/api/games/mystery/guest/today",
+                                    "/api/games/mystery/guest/guesses")
+                            .permitAll();
                     // FAQ는 비로그인 홈의 푸터에서도 들어올 수 있어야 하므로 읽기만 공개한다.
                     auth.requestMatchers(HttpMethod.GET, "/api/faqs").permitAll();
                     // 관리자 영역은 경로 단위로 1차 방어한다. (SUPER_ADMIN 전용 엔드포인트는 컨트롤러의 @PreAuthorize로 2차 방어)
