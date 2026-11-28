@@ -94,6 +94,9 @@ public class SecurityConfig {
                     }
                     // FAQ는 비로그인 홈의 푸터에서도 들어올 수 있어야 하므로 읽기만 공개한다.
                     auth.requestMatchers(HttpMethod.GET, "/api/faqs").permitAll();
+                    // 울타리치기 판 발급·힌트는 비회원도 플레이할 수 있게 공개한다. 완성 기록·통계는 인증이 필요하다.
+                    auth.requestMatchers(HttpMethod.POST, "/api/games/fence/puzzles", "/api/games/fence/hints")
+                            .permitAll();
                     // 관리자 영역은 경로 단위로 1차 방어한다. (SUPER_ADMIN 전용 엔드포인트는 컨트롤러의 @PreAuthorize로 2차 방어)
                     // RoleHierarchy에 의해 SUPER_ADMIN은 ADMIN 권한을 포함한다.
                     auth.requestMatchers("/api/admin/**").hasRole("ADMIN");
