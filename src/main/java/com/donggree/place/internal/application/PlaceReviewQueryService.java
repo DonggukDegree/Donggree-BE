@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 장소 리뷰 조회 응용 서비스. 로그인 회원 누구나 본다.
+ * 장소 리뷰 조회 응용 서비스. 비로그인 방문자도 로그인 회원과 같은 목록을 본다(내 리뷰 표시만 없음).
  * 작성자 닉네임·프로필은 복사 저장하지 않고 페이지마다 user 모듈에서 한 번에 가져온다.
  * 숨긴 리뷰는 목록에서 자리를 지키되 본문·별점을 비워 보낸다(화면은 "신고되어 숨겨진 리뷰입니다."로 표시).
  */
@@ -38,6 +38,7 @@ public class PlaceReviewQueryService {
      * 작성자가 지우지 않은 리뷰를 최신순으로 10개씩 돌려준다. 숨긴 리뷰는 본문·별점 없이 넣는다.
      * 요청 회원의 리뷰는 숨겨졌어도 본문까지 myReview로 따로 준다.
      *
+     * @param memberId 요청 회원. 비로그인이면 null이고 mine·myReview 없이 돌려준다
      * @param cursor 이전 페이지의 nextCursor. 첫 페이지는 null
      */
     @Transactional(readOnly = true)
@@ -48,7 +49,10 @@ public class PlaceReviewQueryService {
         List<PlaceReview> fetched = placeQueries.findListedReviews(placeId, cursor, PAGE_SIZE + 1);
         boolean hasNext = fetched.size() > PAGE_SIZE;
         List<PlaceReview> page = hasNext ? fetched.subList(0, PAGE_SIZE) : fetched;
-        Optional<PlaceReview> mine = reviewRepository.findByPlaceIdAndAuthorIdAndDeletedAtIsNull(placeId, memberId);
+        // null로 조회하면 탈퇴 회원 리뷰(author_id IS NULL)가 잡히므로 비로그인은 조회하지 않는다.
+        Optional<PlaceReview> mine = memberId == null
+                ? Optional.empty()
+                : reviewRepository.findByPlaceIdAndAuthorIdAndDeletedAtIsNull(placeId, memberId);
 
         List<Long> authorIds =
                 new ArrayList<>(page.stream().map(PlaceReview::getAuthorId).toList());

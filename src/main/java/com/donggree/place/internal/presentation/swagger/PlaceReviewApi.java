@@ -9,13 +9,13 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-@Tag(name = "Place Review", description = "동글맵 장소 리뷰. 조회는 로그인 회원, 작성·수정·신고는 인증 학생, 수정·삭제는 본인")
+@Tag(name = "Place Review", description = "동글맵 장소 리뷰. 조회는 비로그인 포함 누구나, 작성·수정·신고는 인증 학생, 수정·삭제는 본인")
 public interface PlaceReviewApi {
 
     @Operation(
             summary = "리뷰 목록",
             description = "보이는 리뷰를 최신순으로 10개씩 반환한다. 다음 페이지는 nextCursor를 cursor로 넘긴다. "
-                    + "요청 회원의 리뷰는 숨겨졌어도 myReview로 함께 반환한다.")
+                    + "요청 회원의 리뷰는 숨겨졌어도 myReview로 함께 반환한다. 비로그인도 조회하며 mine=false, myReview=null이다.")
     @ApiResponses({
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없거나 숨김 장소")

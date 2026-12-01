@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel;
@@ -117,6 +119,32 @@ class PlaceReviewQueryServiceTest {
 
         assertThat(page.myReview().content()).isEqualTo("짜장면이 맛있고 양이 많아요");
         assertThat(page.myReview().rating()).isEqualTo(4);
+    }
+
+    @Test
+    void 비로그인은_mine과_myReview_없이_같은_목록을_보고_숨긴_리뷰도_똑같이_가린다() {
+        PlaceReview hidden = review(185, 100);
+        hidden.hide();
+        PlaceReview withdrawn = review(184, 100);
+        ReflectionTestUtils.setField(withdrawn, "authorId", null);
+        given(placeQueries.findListedReviews(PLACE_ID, null, 11)).willReturn(List.of(hidden, withdrawn));
+
+        PlaceReviewPageReadModel page = service.getReviews(null, PLACE_ID, null);
+
+        assertThat(page.myReview()).isNull();
+        assertThat(page.reviews()).extracting(PlaceReviewReadModel::mine).containsExactly(false, false);
+        assertThat(page.reviews().getFirst().hidden()).isTrue();
+        assertThat(page.reviews().getFirst().content()).isNull();
+        assertThat(page.reviews().getFirst().rating()).isNull();
+        // null 작성자로 내 리뷰를 찾으면 탈퇴 회원 리뷰가 잡히므로 조회 자체를 하지 않는다.
+        then(reviewRepository).should(never()).findByPlaceIdAndAuthorIdAndDeletedAtIsNull(any(), any());
+    }
+
+    @Test
+    void 비로그인도_없거나_숨긴_장소는_404다() {
+        given(placeRepository.findByIdAndStatus(PLACE_ID, PlaceStatus.VISIBLE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getReviews(null, PLACE_ID, null)).isInstanceOf(GeneralException.class);
     }
 
     @Test

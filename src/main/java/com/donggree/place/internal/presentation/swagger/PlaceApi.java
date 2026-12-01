@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 
-@Tag(name = "Place", description = "동글맵 장소 조회·등록·정보 수정. 조회는 로그인 회원, 등록·수정은 인증 학생")
+@Tag(name = "Place", description = "동글맵 장소 조회·등록·정보 수정. 목록·상세 조회는 비로그인 포함 누구나, 중복 확인은 로그인 회원, 등록·수정은 인증 학생")
 public interface PlaceApi {
 
     @Operation(summary = "지도 장소 목록 조회", description = "숨기지 않은 장소 전체를 지도 핀 표시용 최소 정보로 반환한다. 카테고리 필터는 FE에서 적용한다.")

@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 동글맵 장소 API. 경로 전체가 로그인 필요이며, 쓰기 권한은 응용 서비스가 검증한다. */
+/** 동글맵 장소 API. 목록·상세 조회는 비로그인에게도 공개하고 그 밖은 로그인 필요, 쓰기 권한은 응용 서비스가 검증한다. */
 @RestController
 @RequestMapping("/api/places")
 @RequiredArgsConstructor
