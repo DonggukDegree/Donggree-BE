@@ -4,6 +4,8 @@ import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.place.internal.application.admin.AdminReportModels.MemberDetail;
 import com.donggree.place.internal.application.admin.AdminReportModels.MemberRow;
 import com.donggree.place.internal.application.admin.AdminReportModels.Page;
+import com.donggree.place.internal.domain.PlaceRepository;
+import com.donggree.place.internal.domain.PlaceReviewRepository;
 import com.donggree.place.internal.domain.ReviewReportRepository;
 import com.donggree.user.MemberAdminProfile;
 import com.donggree.user.MemberSearchPage;
@@ -21,7 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 신고 대시보드의 회원 관리. 회원 검색·상세(이름·학번·단과대·학과·회원 유형·받은 신고·정지 이력)와
+ * 신고 대시보드의 회원 관리. 회원 검색·상세(이름·학번·단과대·학과·회원 유형·받은 신고·정지 이력·
+ * 등록한 장소 수·리뷰 수·학교 이메일 인증 여부)와
  * 신고와 별개인 관리자 정지·해제, 교직원 승인.
  * 받은 신고는 그 회원 리뷰에 들어온 신고 수와 장소 신고 처리로 정지된 횟수를 더한다(반복 위반 판단용, 자동 가중 없음).
  */
@@ -34,6 +37,8 @@ public class AdminMemberService {
     private final UserModerationService moderationService;
     private final AdminMemberReader memberReader;
     private final ReviewReportRepository reviewReportRepository;
+    private final PlaceRepository placeRepository;
+    private final PlaceReviewRepository reviewRepository;
 
     /**
      * @param suspendedOnly    true면 지금 정지 중인 회원만
@@ -82,7 +87,10 @@ public class AdminMemberService {
                 reviewReports,
                 placeSuspensions,
                 reviewReports + placeSuspensions,
-                moderationService.findSuspensions(memberId));
+                moderationService.findSuspensions(memberId),
+                placeRepository.countByCreatedBy(memberId),
+                reviewRepository.countByAuthorIdAndDeletedAtIsNull(memberId),
+                profile.schoolEmailVerified());
     }
 
     /** 신고와 별개인 관리자 판단 정지. 지금부터 days일, 정지 중이면 새 일수로 바꾼다. */

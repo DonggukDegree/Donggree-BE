@@ -147,6 +147,26 @@ class PointRewardPersistenceTest {
     }
 
     @Test
+    void 관리자_회원_포인트는_회수를_뺀_합계와_회수를_포함한_최신_10개다() {
+        IntStream.rangeClosed(1, 12).forEach(placeId -> rewardService.rewardPlaceRegister(A, (long) placeId));
+        rewardService.onPlaceVisibilityChanged(12L, false);
+        rewardService.rewardPlaceRegister(B, 99L);
+
+        var points = queryService.getAdminMemberPoints(A);
+
+        assertThat(points.totalPoints()).isEqualTo(queryService.getTotalPoints(A));
+        assertThat(points.totalPoints()).isEqualTo(11 * 500);
+        assertThat(points.recentHistories()).hasSize(10);
+        assertThat(points.recentHistories().getFirst().revoked()).isTrue();
+        assertThat(points.recentHistories())
+                .extracting(PointHistoryPageReadModel.Item::historyId)
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+        var empty = queryService.getAdminMemberPoints(3L);
+        assertThat(empty.totalPoints()).isZero();
+        assertThat(empty.recentHistories()).isEmpty();
+    }
+
+    @Test
     void 적립_안내는_적립이_있고_아직_안내하지_않았을_때_한_번만_한다() {
         rewardService.rewardInfoEdit(A, PLACE);
         rewardService.rewardReportFirstView(A);

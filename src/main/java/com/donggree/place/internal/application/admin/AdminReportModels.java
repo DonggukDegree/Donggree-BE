@@ -60,6 +60,28 @@ public final class AdminReportModels {
             List<EditHistoryItem> editHistories,
             List<PlaceReportItem> placeReports) {}
 
+    /**
+     * 관리자 장소 상세. 숨긴 장소도 본다. 신고 상세와 같은 방식으로 최근 수정 이력과 이 장소의 신고 전체(최신순)를 함께 담는다.
+     *
+     * @param registrant        최초 등록자 회원 행. 탈퇴·연결이 끊기면 null
+     * @param reviewCount       작성자가 지운 리뷰를 뺀 리뷰 수(숨긴 리뷰 포함)
+     * @param hiddenReviewCount 그중 숨긴 리뷰 수
+     * @param averageRating     사용자에게 보이는 리뷰(숨김·삭제 제외)의 소수 첫째 자리 평균. 없으면 null
+     * @param totalReportCount  상태와 관계없는 이 장소의 신고 수
+     */
+    public record PlaceDetail(
+            PlaceSnapshot place,
+            double latitude,
+            double longitude,
+            AdminMemberSummary registrant,
+            long reviewCount,
+            long hiddenReviewCount,
+            Double averageRating,
+            long pendingReportCount,
+            long totalReportCount,
+            List<EditHistoryItem> editHistories,
+            List<PlaceReportItem> placeReports) {}
+
     public record PlaceSnapshot(
             Long id,
             String name,
@@ -91,6 +113,9 @@ public final class AdminReportModels {
      * @param role          회원 역할(memberType과 같은 값, 기존 응답 호환용)
      * @param memberType    회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN
      * @param staffApproved 관리자 승인을 받은 교직원인지. 승인 대기 교직원은 memberType=STAFF, staffApproved=false
+     * @param registeredPlaceCount 이 회원이 등록한 장소 수(상태 무관)
+     * @param reviewCount   이 회원이 쓴 리뷰 수(작성자가 지운 리뷰 제외, 숨긴 리뷰 포함)
+     * @param schoolEmailVerified 학교 이메일 인증을 마쳤는지
      */
     public record MemberDetail(
             AdminMemberSummary member,
@@ -101,7 +126,10 @@ public final class AdminReportModels {
             long receivedReviewReportCount,
             long placeReportSuspensionCount,
             long receivedReportCount,
-            List<MemberSuspensionRecord> suspensions) {}
+            List<MemberSuspensionRecord> suspensions,
+            long registeredPlaceCount,
+            long reviewCount,
+            boolean schoolEmailVerified) {}
 
     /**
      * 회원 검색 한 행.

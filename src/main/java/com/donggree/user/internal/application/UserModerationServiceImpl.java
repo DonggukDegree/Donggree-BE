@@ -175,7 +175,8 @@ public class UserModerationServiceImpl implements UserModerationService, MemberA
                 member.getRole().name(),
                 member.isApprovedStaff(),
                 member.getCreatedAt(),
-                member.getSuspendedUntil());
+                member.getSuspendedUntil(),
+                member.isSchoolEmailVerified());
     }
 
     private static MemberSuspensionRecord toRecord(MemberSuspension suspension) {

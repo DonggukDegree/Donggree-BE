@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
  * @param role           회원 유형(역할). STUDENT·STAFF·EXTERNAL·SUPER_ADMIN
  * @param staffApproved  관리자 승인을 받은 교직원인지
  * @param suspendedUntil 정지 중이면 종료 시각, 아니면 null
+ * @param schoolEmailVerified 학교 이메일 인증을 마쳤는지
  */
 public record MemberAdminProfile(
         Long memberId,
@@ -17,4 +18,5 @@ public record MemberAdminProfile(
         String role,
         boolean staffApproved,
         LocalDateTime joinedAt,
-        LocalDateTime suspendedUntil) {}
+        LocalDateTime suspendedUntil,
+        boolean schoolEmailVerified) {}

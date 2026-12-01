@@ -1,9 +1,11 @@
 package com.donggree.place.internal.application.admin;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.place.internal.application.PlaceQueries;
 import com.donggree.place.internal.application.admin.AdminReportModels.EditHistoryItem;
 import com.donggree.place.internal.application.admin.AdminReportModels.InfoSnapshot;
 import com.donggree.place.internal.application.admin.AdminReportModels.Page;
+import com.donggree.place.internal.application.admin.AdminReportModels.PlaceDetail;
 import com.donggree.place.internal.application.admin.AdminReportModels.PlaceReportDetail;
 import com.donggree.place.internal.application.admin.AdminReportModels.PlaceReportItem;
 import com.donggree.place.internal.application.admin.AdminReportModels.PlaceSnapshot;
@@ -22,6 +24,7 @@ import com.donggree.place.internal.domain.PlaceReviewRepository;
 import com.donggree.place.internal.domain.ReviewReport;
 import com.donggree.place.internal.domain.ReviewReportRepository;
 import com.donggree.place.internal.domain.enums.PlaceReportStatus;
+import com.donggree.place.internal.domain.enums.PlaceReviewStatus;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 관리자 통합 신고 대시보드 조회. 장소·리뷰 신고를 상태별 최신순으로 20개씩 보여주고, 상세에서 같은 대상의 신고 전체와
  * 수정 이력·작성자를 함께 본다. 신고자·작성자·수정자는 이름·학번·단과대·학과가 붙은 회원 행으로 내려간다.
+ * 신고와 관계없는 관리자 장소 상세도 같은 조립(현재 정보·등록자·수정 이력·신고 전체)을 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -50,6 +54,7 @@ public class AdminReportQueryService {
     private final PlaceReviewRepository reviewRepository;
     private final PlaceEditHistoryRepository editHistoryRepository;
     private final AdminMemberReader memberReader;
+    private final PlaceQueries placeQueries;
 
     /** @param status null이면 전체 */
     @Transactional(readOnly = true)
@@ -64,47 +69,39 @@ public class AdminReportQueryService {
         PlaceReport report = placeReportRepository
                 .findById(reportId)
                 .orElseThrow(() -> new GeneralException(PlaceErrorCode.REPORT_NOT_FOUND));
-        Place place = placeRepository
+        PlaceOverview overview = overview(placeRepository
                 .findById(report.getPlaceId())
-                .orElseThrow(() -> new GeneralException(PlaceErrorCode.PLACE_NOT_FOUND));
-        List<PlaceReport> placeReports = placeReportRepository.findByPlaceIdOrderByIdAsc(place.getId());
-        List<PlaceEditHistory> histories = editHistoryRepository.findTop20ByPlaceIdOrderByIdDesc(place.getId());
-
-        List<Long> memberIds = new ArrayList<>();
-        memberIds.add(place.getCreatedBy());
-        histories.forEach(history -> memberIds.add(history.getEditorId()));
-        Map<Long, AdminMemberSummary> members = memberReader.read(memberIds);
-
-        List<PlaceReportItem> items = toPlaceItems(placeReports);
-        PlaceReportItem target = items.stream()
+                .orElseThrow(() -> new GeneralException(PlaceErrorCode.PLACE_NOT_FOUND)));
+        PlaceReportItem target = overview.reports().stream()
                 .filter(item -> item.reportId().equals(reportId))
                 .findFirst()
                 .orElseThrow();
-        PlaceInfo info = place.info();
         return new PlaceReportDetail(
-                target,
-                new PlaceSnapshot(
-                        place.getId(),
-                        place.getName(),
-                        place.getCategory(),
-                        place.getSubCategory(),
-                        place.getStatus(),
-                        info.businessHours(),
-                        info.description(),
-                        info.menus(),
-                        info.tags(),
-                        place.getCreatedAt(),
-                        place.getInfoUpdatedAt()),
-                members.get(place.getCreatedBy()),
-                histories.stream()
-                        .map(history -> new EditHistoryItem(
-                                history.getId(),
-                                members.get(history.getEditorId()),
-                                history.getEditedAt(),
-                                snapshot(history.before()),
-                                snapshot(history.after())))
-                        .toList(),
-                items);
+                target, overview.snapshot(), overview.registrant(), overview.editHistories(), overview.reports());
+    }
+
+    /**
+     * 관리자 장소 상세. 숨긴 장소도 보며, 신고 상세와 같은 방식으로 최근 수정 이력과 이 장소의 신고 전체(최신순)를 담는다.
+     * 리뷰 수는 작성자가 지운 리뷰만 빼고(숨긴 리뷰 포함), 평균 별점은 사용자에게 보이는 리뷰로만 낸다.
+     */
+    @Transactional(readOnly = true)
+    public PlaceDetail getPlace(Long placeId) {
+        Place place = placeRepository
+                .findById(placeId)
+                .orElseThrow(() -> new GeneralException(PlaceErrorCode.PLACE_NOT_FOUND));
+        PlaceOverview overview = overview(place);
+        return new PlaceDetail(
+                overview.snapshot(),
+                place.getLatitude(),
+                place.getLongitude(),
+                overview.registrant(),
+                reviewRepository.countByPlaceIdAndDeletedAtIsNull(placeId),
+                reviewRepository.countByPlaceIdAndStatusAndDeletedAtIsNull(placeId, PlaceReviewStatus.HIDDEN),
+                placeQueries.findRatingSummary(placeId).averageRating(),
+                placeReportRepository.countByPlaceIdAndStatus(placeId, PlaceReportStatus.PENDING),
+                overview.reports().size(),
+                overview.editHistories(),
+                overview.reports().reversed());
     }
 
     @Transactional(readOnly = true)
@@ -214,6 +211,53 @@ public class AdminReportQueryService {
                 })
                 .toList();
     }
+
+    /** 장소 신고 상세와 장소 상세가 함께 쓰는 현재 정보·등록자·최근 수정 이력·신고 전체(오래된 순). */
+    private PlaceOverview overview(Place place) {
+        List<PlaceReport> placeReports = placeReportRepository.findByPlaceIdOrderByIdAsc(place.getId());
+        List<PlaceEditHistory> histories = editHistoryRepository.findTop20ByPlaceIdOrderByIdDesc(place.getId());
+
+        List<Long> memberIds = new ArrayList<>();
+        memberIds.add(place.getCreatedBy());
+        histories.forEach(history -> memberIds.add(history.getEditorId()));
+        Map<Long, AdminMemberSummary> members = memberReader.read(memberIds);
+
+        PlaceInfo info = place.info();
+        return new PlaceOverview(
+                new PlaceSnapshot(
+                        place.getId(),
+                        place.getName(),
+                        place.getCategory(),
+                        place.getSubCategory(),
+                        place.getStatus(),
+                        info.businessHours(),
+                        info.description(),
+                        info.menus(),
+                        info.tags(),
+                        place.getCreatedAt(),
+                        place.getInfoUpdatedAt()),
+                member(members, place.getCreatedBy()),
+                histories.stream()
+                        .map(history -> new EditHistoryItem(
+                                history.getId(),
+                                member(members, history.getEditorId()),
+                                history.getEditedAt(),
+                                snapshot(history.before()),
+                                snapshot(history.after())))
+                        .toList(),
+                toPlaceItems(placeReports));
+    }
+
+    /** 탈퇴로 연결이 끊긴(null) 회원은 null. Map.of()는 null 키 조회를 거절하므로 먼저 거른다. */
+    private static AdminMemberSummary member(Map<Long, AdminMemberSummary> members, Long memberId) {
+        return memberId == null ? null : members.get(memberId);
+    }
+
+    private record PlaceOverview(
+            PlaceSnapshot snapshot,
+            AdminMemberSummary registrant,
+            List<EditHistoryItem> editHistories,
+            List<PlaceReportItem> reports) {}
 
     private static InfoSnapshot snapshot(PlaceInfo info) {
         return new InfoSnapshot(info.businessHours(), info.description(), info.menus(), info.tags());

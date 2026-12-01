@@ -16,6 +16,7 @@ import com.donggree.user.internal.domain.Member;
 import com.donggree.user.internal.domain.MemberRepository;
 import com.donggree.user.internal.domain.MemberSuspension;
 import com.donggree.user.internal.domain.MemberSuspensionRepository;
+import com.donggree.user.internal.domain.SchoolEmailAddress;
 import com.donggree.user.internal.domain.enums.MemberType;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -162,5 +163,19 @@ class UserModerationServiceImplTest {
         assertThat(profile.role()).isEqualTo("STAFF");
         assertThat(profile.staffApproved()).isTrue();
         assertThat(profile.studentId()).isNull();
+        assertThat(profile.schoolEmailVerified()).isFalse();
+    }
+
+    @Test
+    void 관리자_회원_정보에_학교_이메일_인증_여부를_담는다() {
+        Member student = Member.registerKakaoMember("oauth-student", "student@example.invalid");
+        ReflectionTestUtils.setField(student, "id", 9L);
+        student.completeOnboarding(MemberType.STUDENT, "2026000009", "김학생", LocalDateTime.now());
+        student.verifySchoolEmail(SchoolEmailAddress.fromLocalPart("student"), LocalDateTime.now());
+        given(memberRepository.findAllById(java.util.List.of(9L))).willReturn(java.util.List.of(student));
+
+        var profile = service.findAdminProfiles(java.util.List.of(9L)).get(9L);
+
+        assertThat(profile.schoolEmailVerified()).isTrue();
     }
 }

@@ -91,7 +91,7 @@ class AdminMemberControllerTest extends RestDocsSupport {
     }
 
     @Test
-    void 회원_상세에서_받은_신고와_정지_이력을_본다() throws Exception {
+    void 회원_상세에서_받은_신고와_정지_이력과_활동_수를_본다() throws Exception {
         var at = AdminReportControllerTest.AT;
         given(memberService.getMember(7L))
                 .willReturn(new MemberDetail(
@@ -114,11 +114,17 @@ class AdminMemberControllerTest extends RestDocsSupport {
                                 at.plusDays(30),
                                 1L,
                                 null,
-                                null))));
+                                null)),
+                        3,
+                        12,
+                        true));
 
         mockMvc.perform(RestDocumentationRequestBuilders.get("/api/admin/members/{memberId}", 7L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.receivedReportCount").value(5))
+                .andExpect(jsonPath("$.result.registeredPlaceCount").value(3))
+                .andExpect(jsonPath("$.result.reviewCount").value(12))
+                .andExpect(jsonPath("$.result.schoolEmailVerified").value(true))
                 .andDo(document(
                         "admin-member-detail",
                         pathParameters(parameterWithName("memberId").description("회원 ID")),
@@ -165,7 +171,13 @@ class AdminMemberControllerTest extends RestDocsSupport {
                                                 .description("해제 시각"),
                                         fieldWithPath("result.suspensions[].liftedBy")
                                                 .optional()
-                                                .description("해제 관리자"))
+                                                .description("해제 관리자"),
+                                        fieldWithPath("result.registeredPlaceCount")
+                                                .description("이 회원이 등록한 장소 수(숨긴 장소 포함)"),
+                                        fieldWithPath("result.reviewCount")
+                                                .description("이 회원이 쓴 리뷰 수(작성자가 지운 리뷰 제외, 숨긴 리뷰 포함)"),
+                                        fieldWithPath("result.schoolEmailVerified")
+                                                .description("학교 이메일 인증을 마쳤는지"))
                                 .andWithPrefix("result.member.", AdminReportControllerTest.memberFields())));
     }
 

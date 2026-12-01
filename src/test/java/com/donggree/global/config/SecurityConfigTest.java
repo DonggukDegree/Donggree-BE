@@ -435,6 +435,25 @@ class SecurityConfigTest {
         verifyNoInteractions(memberIdentityService, transcriptCommandService, userCommandService);
     }
 
+    @Test
+    void 관리자_장소_상세와_회원_포인트는_학생_접근을_막고_관리자만_허용한다() throws Exception {
+        given(pointQueryService.getAdminMemberPoints(7L))
+                .willReturn(new com.donggree.point.internal.application.readmodel.AdminMemberPointsReadModel(
+                        100, java.util.List.of()));
+
+        mockMvc.perform(get("/api/admin/places/10").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/members/7/points").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(adminReportQueryService, pointQueryService);
+
+        mockMvc.perform(get("/api/admin/places/10").header("Authorization", bearer("ADMIN")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/members/7/points").header("Authorization", bearer("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.totalPoints").value(100));
+    }
+
     // role 클레임이 없는 토큰(구버전 액세스 토큰)을 모사한다. 리프레시 토큰은 memberId만 담고 role이 없다.
     private String bearerWithoutRole() {
         return "Bearer " + jwtTokenProvider.generateRefreshToken(1L);

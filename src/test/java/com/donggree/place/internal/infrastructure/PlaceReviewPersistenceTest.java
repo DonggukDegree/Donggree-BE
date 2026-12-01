@@ -185,6 +185,38 @@ class PlaceReviewPersistenceTest {
                 .allSatisfy(report -> assertThat(report.getStatus()).isEqualTo(PlaceReportStatus.RESOLVED));
     }
 
+    @Test
+    void 관리자_상세_집계는_지운_리뷰만_빼고_숨긴_리뷰와_숨긴_장소를_센다() {
+        Place place = savePlace("동국반점");
+        Place other = savePlace("필동커피");
+        other.hide();
+        placeRepository.saveAndFlush(Place.register(new com.donggree.place.internal.domain.PlaceRegistration(
+                2L,
+                "충무로분식",
+                com.donggree.place.internal.domain.enums.PlaceCategory.RESTAURANT,
+                com.donggree.place.internal.domain.enums.PlaceSubCategory.CHINESE,
+                NEAR_CAMPUS,
+                null,
+                null,
+                List.of())));
+        review(place, 7L, 5);
+        review(place, 8L, 1).hide();
+        review(place, 9L, 3).delete(LocalDateTime.now());
+        review(other, 7L, 4).delete(LocalDateTime.now());
+        entityManager.flush();
+
+        assertThat(reviewRepository.countByPlaceIdAndDeletedAtIsNull(place.getId()))
+                .isEqualTo(2);
+        assertThat(reviewRepository.countByPlaceIdAndStatusAndDeletedAtIsNull(
+                        place.getId(), com.donggree.place.internal.domain.enums.PlaceReviewStatus.HIDDEN))
+                .isEqualTo(1);
+        assertThat(reviewRepository.countByAuthorIdAndDeletedAtIsNull(7L)).isEqualTo(1);
+        assertThat(reviewRepository.countByAuthorIdAndDeletedAtIsNull(9L)).isZero();
+        assertThat(placeRepository.countByCreatedBy(1L)).isEqualTo(2);
+        assertThat(placeRepository.countByCreatedBy(2L)).isEqualTo(1);
+        assertThat(placeRepository.countByCreatedBy(3L)).isZero();
+    }
+
     // 아래 두 테스트는 V6 부분 유일 인덱스(마이그레이션에만 있음)를 실제 PostgreSQL에서 확인한다.
     // 위반 뒤에는 PostgreSQL이 같은 트랜잭션의 다음 SQL을 거절하므로, 위반은 각 테스트의 마지막 동작으로 둔다.
     @Test

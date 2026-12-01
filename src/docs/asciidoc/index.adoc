@@ -396,6 +396,12 @@ operation::admin-report-review-suspend[]
 
 operation::admin-place-list[]
 
+==== 관리자 장소 상세
+
+`GET /api/admin/places/{placeId}`. 숨긴 장소도 조회한다. 장소 신고 상세와 같은 방식으로 현재 정보(`place`)·등록자·최근 수정 이력(최대 20건, 최신순)·이 장소의 신고 전체(최신순)를 담고, 좌표와 리뷰·신고 집계를 더한다. `reviewCount`는 작성자가 지운 리뷰만 뺀 수(숨긴 리뷰 포함), `hiddenReviewCount`는 그중 숨긴 리뷰 수, `averageRating`은 사용자에게 보이는 리뷰(숨김·삭제 제외)의 소수 첫째 자리 평균(없으면 null)이다. `totalReportCount`는 상태와 관계없는 신고 수다. 없는 장소는 404(PLACE404_1).
+
+operation::admin-place-detail[]
+
 ==== 전체 리뷰 목록
 
 모든 리뷰를 작성 최신순 20개씩 반환한다. 관리자는 숨긴 리뷰와 작성자가 지운 리뷰도 본문까지 보며, `state`로 보임·숨김·삭제를 거른다. 검색어는 본문 또는 장소 이름에 맞춘다.
@@ -410,9 +416,15 @@ operation::admin-member-search[]
 
 ==== 회원 상세
 
-받은 신고는 그 회원 리뷰에 들어온 신고 수와 장소 신고 처리로 정지된 횟수의 합이다. 반복 위반 가중 규칙은 없고 관리자가 이력을 보고 일수를 정한다.
+받은 신고는 그 회원 리뷰에 들어온 신고 수와 장소 신고 처리로 정지된 횟수의 합이다. 반복 위반 가중 규칙은 없고 관리자가 이력을 보고 일수를 정한다. `registeredPlaceCount`는 그 회원이 등록한 장소 수(숨긴 장소 포함), `reviewCount`는 그 회원이 쓴 리뷰 수(작성자가 지운 리뷰 제외, 숨긴 리뷰 포함), `schoolEmailVerified`는 학교 이메일 인증 여부다.
 
 operation::admin-member-detail[]
+
+==== 회원 포인트
+
+`GET /api/admin/members/{memberId}/points`. 총 포인트(회수 제외, 내 총 포인트와 같은 기준)와 최근 적립 내역 최신순 최대 10개(회수 포함, 내 적립 내역과 같은 모양)를 반환한다. 회원 존재는 확인하지 않으며 내역이 없으면 0과 빈 목록이다.
+
+operation::admin-member-points[]
 
 ==== 관리자 판단 정지·해제
 
