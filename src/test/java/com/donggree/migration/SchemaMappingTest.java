@@ -45,8 +45,54 @@ class SchemaMappingTest extends MigrationDatabase {
                                     .current()
                                     .getVersion()
                                     .getVersion())
-                            .isEqualTo("14.1");
+                            .isEqualTo("14.2");
                 });
+    }
+
+    @Test
+    void V14_2는_ADMIN을_SUPER_ADMIN으로_바꾸고_학번_있는_회원만_온보딩_완료로_채운다() throws Exception {
+        Flyway.configure()
+                .configuration(flyway().getConfiguration())
+                .target("14.1")
+                .load()
+                .migrate();
+        execute(
+                """
+                INSERT INTO public.member (created_at, updated_at, email, identity_verified, oauth_id, role, student_id)
+                VALUES ('2026-03-02 09:00', now(), 'admin@example.invalid', false, 'migration-admin', 'ADMIN', '2020000001'),
+                       ('2026-03-03 09:00', now(), 'student@example.invalid', true, 'migration-student', 'STUDENT', '2023000001'),
+                       ('2026-03-04 09:00', now(), 'new@example.invalid', false, 'migration-new', 'STUDENT', NULL);
+                """);
+
+        flyway().migrate();
+
+        assertThat(scalar("SELECT role FROM public.member WHERE oauth_id = 'migration-admin'"))
+                .isEqualTo("SUPER_ADMIN");
+        assertThat(scalar("SELECT count(*) FROM public.member WHERE role = 'ADMIN'"))
+                .isEqualTo("0");
+        assertThat(scalar("SELECT onboarded_at FROM public.member WHERE oauth_id = 'migration-admin'"))
+                .startsWith("2026-03-02 09:00");
+        assertThat(scalar("SELECT onboarded_at FROM public.member WHERE oauth_id = 'migration-student'"))
+                .startsWith("2026-03-03 09:00");
+        assertThat(scalar("SELECT onboarded_at FROM public.member WHERE oauth_id = 'migration-new'"))
+                .isNull();
+        assertThat(scalar("SELECT count(*) FROM public.member WHERE staff_approved_at IS NOT NULL"))
+                .isEqualTo("0");
+        execute(
+                """
+                INSERT INTO public.member (created_at, updated_at, email, identity_verified, oauth_id, role)
+                VALUES (now(), now(), 'staff@example.invalid', false, 'migration-staff', 'STAFF'),
+                       (now(), now(), 'external@example.invalid', false, 'migration-external', 'EXTERNAL');
+                """);
+        assertThatThrownBy(
+                        () -> execute(
+                                """
+                INSERT INTO public.member (created_at, updated_at, email, identity_verified, oauth_id, role)
+                VALUES (now(), now(), 'legacy@example.invalid', false, 'migration-legacy', 'ADMIN')
+                """))
+                .isInstanceOf(SQLException.class)
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("23514");
     }
 
     @Test

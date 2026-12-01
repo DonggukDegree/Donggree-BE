@@ -61,6 +61,7 @@ class SecurityConfigTest {
                         java.util.List.of(),
                         false,
                         null));
+        // 배포 전 발급된 ADMIN 토큰은 SUPER_ADMIN과 같이 관리자 지표로 센다.
         for (String role : new String[] {"STUDENT", "ADMIN", "SUPER_ADMIN"}) {
             mockMvc.perform(get("/api/reports/summary")
                             .header("Authorization", "Bearer " + jwtTokenProvider.generateAccessToken(999L, role)))
@@ -212,6 +213,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private UserIdentityService memberIdentityService;
+
+    @MockitoBean
+    private com.donggree.user.UserLookupService userLookupService;
 
     @MockitoBean
     private com.donggree.transcript.TranscriptPreviewService transcriptPreviewService;
@@ -550,8 +554,17 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"STAFF", "EXTERNAL"})
+    void 관리자_경로는_교직원_외부인_권한이면_403을_반환한다(String role) throws Exception {
+        mockMvc.perform(get("/api/admin/ping").header("Authorization", bearer(role)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/protected").header("Authorization", bearer(role)))
+                .andExpect(status().isOk());
+    }
+
     @Test
-    void 관리자_경로는_ADMIN_권한이면_접근할_수_있다() throws Exception {
+    void 관리자_경로는_배포_전_발급된_ADMIN_토큰을_SUPER_ADMIN으로_보고_접근시킨다() throws Exception {
         mockMvc.perform(get("/api/admin/ping").header("Authorization", bearer("ADMIN")))
                 .andExpect(status().isOk());
     }

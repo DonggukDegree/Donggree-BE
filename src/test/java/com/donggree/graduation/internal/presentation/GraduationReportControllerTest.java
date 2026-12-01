@@ -24,6 +24,8 @@ import com.donggree.graduation.internal.application.readmodel.GraduationReportRe
 import com.donggree.graduation.internal.application.readmodel.GraduationReportReadModel.AdditionalNotice;
 import com.donggree.graduation.internal.application.readmodel.GraduationReportReadModel.AreaOverview;
 import com.donggree.graduation.internal.application.readmodel.GraduationReportReadModel.Summary;
+import com.donggree.user.UserLookupService;
+import com.donggree.user.internal.application.exception.UserErrorCode;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
@@ -37,10 +39,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class GraduationReportControllerTest extends RestDocsSupport {
 
     private final GraduationQueryService graduationQueryService = Mockito.mock(GraduationQueryService.class);
+    private final UserLookupService userLookupService = Mockito.mock(UserLookupService.class);
 
     @Override
     protected Object initController() {
-        return new GraduationReportController(graduationQueryService);
+        return new GraduationReportController(graduationQueryService, userLookupService);
     }
 
     @Override
@@ -56,6 +59,24 @@ class GraduationReportControllerTest extends RestDocsSupport {
     private void authenticate(Long memberId) {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList()));
+    }
+
+    @Test
+    void 동국대_학생이_아니면_학업_리포트와_영역별_현황을_403으로_막는다() throws Exception {
+        Long memberId = 1L;
+        authenticate(memberId);
+        Mockito.doThrow(new GeneralException(UserErrorCode.DONGGUK_STUDENT_ONLY))
+                .when(userLookupService)
+                .requireDonggukStudent(memberId);
+
+        mockMvc.perform(get("/api/reports/summary"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USER403_2"))
+                .andExpect(jsonPath("$.message").value("동국대 학생만 이용할 수 있어요."));
+        mockMvc.perform(get("/api/reports").param("courseType", "FIRST_MAJOR"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USER403_2"));
+        Mockito.verifyNoInteractions(graduationQueryService);
     }
 
     @Test

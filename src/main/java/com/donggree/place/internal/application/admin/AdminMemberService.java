@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 신고 대시보드의 회원 관리. 회원 검색·상세(이름·학번·단과대·학과·받은 신고·정지 이력)와 신고와 별개인 관리자 정지·해제.
+ * 신고 대시보드의 회원 관리. 회원 검색·상세(이름·학번·단과대·학과·회원 유형·받은 신고·정지 이력)와
+ * 신고와 별개인 관리자 정지·해제, 교직원 승인.
  * 받은 신고는 그 회원 리뷰에 들어온 신고 수와 장소 신고 처리로 정지된 횟수를 더한다(반복 위반 판단용, 자동 가중 없음).
  */
 @Service
@@ -34,10 +35,14 @@ public class AdminMemberService {
     private final AdminMemberReader memberReader;
     private final ReviewReportRepository reviewReportRepository;
 
+    /**
+     * @param suspendedOnly    true면 지금 정지 중인 회원만
+     * @param staffPendingOnly true면 승인 대기 중인 교직원만
+     */
     @Transactional(readOnly = true)
-    /** @param suspendedOnly true면 지금 정지 중인 회원만 */
-    public Page<MemberRow> searchMembers(String keyword, boolean suspendedOnly, int page) {
-        MemberSearchPage result = moderationService.searchMembers(keyword, suspendedOnly, page, PAGE_SIZE);
+    public Page<MemberRow> searchMembers(String keyword, boolean suspendedOnly, boolean staffPendingOnly, int page) {
+        MemberSearchPage result =
+                moderationService.searchMembers(keyword, suspendedOnly, staffPendingOnly, page, PAGE_SIZE);
         Map<Long, AdminMemberSummary> summaries = memberReader.toSummaries(result.members());
         List<Long> ids =
                 result.members().stream().map(MemberAdminProfile::memberId).toList();
@@ -45,7 +50,10 @@ public class AdminMemberService {
         return new Page<>(
                 result.members().stream()
                         .map(profile -> new MemberRow(
-                                summaries.get(profile.memberId()), received.getOrDefault(profile.memberId(), 0L)))
+                                summaries.get(profile.memberId()),
+                                received.getOrDefault(profile.memberId(), 0L),
+                                profile.role(),
+                                profile.staffApproved()))
                         .toList(),
                 result.totalCount(),
                 result.page(),
@@ -68,6 +76,8 @@ public class AdminMemberService {
         return new MemberDetail(
                 summary,
                 profile.role(),
+                profile.role(),
+                profile.staffApproved(),
                 profile.joinedAt(),
                 reviewReports,
                 placeSuspensions,
@@ -85,6 +95,12 @@ public class AdminMemberService {
     @Transactional
     public void lift(Long memberId, Long adminId) {
         moderationService.lift(memberId, adminId);
+    }
+
+    /** 승인 대기 교직원을 승인한다. 교직원 배지와 동글맵 쓰기가 열린다. 승인 대기 교직원이 아니면 409(USER409_6). */
+    @Transactional
+    public void approveStaff(Long memberId) {
+        moderationService.approveStaff(memberId);
     }
 
     private Map<Long, Long> receivedReportCounts(Collection<Long> memberIds) {

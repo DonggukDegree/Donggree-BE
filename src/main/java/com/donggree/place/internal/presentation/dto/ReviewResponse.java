@@ -24,10 +24,11 @@ public record ReviewResponse(
                 review.content(),
                 review.createdAt(),
                 review.updatedAt(),
-                new Author(review.authorNickname(), review.authorProfileUrl()),
+                new Author(review.authorNickname(), review.authorProfileUrl(), review.authorStaff()),
                 review.mine(),
                 review.hidden());
     }
 
-    public record Author(String nickname, String profileUrl) {}
+    /** @param staff 승인된 교직원 작성자인지(교직원 배지). 탈퇴한 작성자는 false */
+    public record Author(String nickname, String profileUrl, boolean staff) {}
 }

@@ -46,7 +46,7 @@ public class PlaceCommandService {
      */
     @Transactional
     public Long register(Long memberId, RegisterPlaceCommand command) {
-        requireStudentVerified(memberId);
+        requireWriteAccess(memberId);
         GeoPoint point = point(command.latitude(), command.longitude());
         if (!CampusArea.contains(point)) {
             throw new GeneralException(PlaceErrorCode.OUT_OF_SERVICE_AREA);
@@ -87,7 +87,7 @@ public class PlaceCommandService {
      */
     @Transactional
     public PlaceDetailReadModel editInfo(Long memberId, Long placeId, EditPlaceInfoCommand command) {
-        requireStudentVerified(memberId);
+        requireWriteAccess(memberId);
         Place place = placeRepository
                 .findByIdAndStatus(placeId, PlaceStatus.VISIBLE)
                 .orElseThrow(() -> new GeneralException(PlaceErrorCode.PLACE_NOT_FOUND));
@@ -116,10 +116,8 @@ public class PlaceCommandService {
         return detailReader.read(place);
     }
 
-    private void requireStudentVerified(Long memberId) {
-        if (!userLookupService.isStudentVerified(memberId)) {
-            throw new GeneralException(PlaceErrorCode.VERIFICATION_REQUIRED);
-        }
+    private void requireWriteAccess(Long memberId) {
+        PlaceWriteAccessPolicy.require(userLookupService.findWriteAccess(memberId));
     }
 
     private static GeoPoint point(double latitude, double longitude) {

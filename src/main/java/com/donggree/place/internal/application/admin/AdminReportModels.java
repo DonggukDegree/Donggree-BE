@@ -87,17 +87,30 @@ public final class AdminReportModels {
 
     /**
      * 회원 상세. 받은 신고는 그 회원 리뷰에 들어온 신고 수와, 장소 신고 처리로 정지된 횟수를 더한다.
+     *
+     * @param role          회원 역할(memberType과 같은 값, 기존 응답 호환용)
+     * @param memberType    회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN
+     * @param staffApproved 관리자 승인을 받은 교직원인지. 승인 대기 교직원은 memberType=STAFF, staffApproved=false
      */
     public record MemberDetail(
             AdminMemberSummary member,
             String role,
+            String memberType,
+            boolean staffApproved,
             LocalDateTime joinedAt,
             long receivedReviewReportCount,
             long placeReportSuspensionCount,
             long receivedReportCount,
             List<MemberSuspensionRecord> suspensions) {}
 
-    public record MemberRow(AdminMemberSummary member, long receivedReportCount) {}
+    /**
+     * 회원 검색 한 행.
+     *
+     * @param memberType    회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN
+     * @param staffApproved 관리자 승인을 받은 교직원인지
+     */
+    public record MemberRow(
+            AdminMemberSummary member, long receivedReportCount, String memberType, boolean staffApproved) {}
 
     /** 관리자 장소 목록 한 행. registrant가 null이면 탈퇴한 회원이다. */
     public record PlaceRow(

@@ -10,7 +10,9 @@ import com.donggree.transcript.internal.domain.transcript.TranscriptRepository;
 import com.donggree.user.internal.application.UserIdentityServiceImpl;
 import com.donggree.user.internal.domain.Member;
 import com.donggree.user.internal.domain.MemberRepository;
+import com.donggree.user.internal.domain.enums.MemberType;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +51,7 @@ class TranscriptIdentityTransactionIntegrationTest {
     @BeforeEach
     void setUp() {
         Member member = Member.registerKakaoMember("identity-test", "identity@example.com");
-        member.completeOnboarding("2023000001", "테스트");
+        member.completeOnboarding(MemberType.STUDENT, "2023000001", "테스트", LocalDateTime.now());
         memberId = memberRepository.saveAndFlush(member).getId();
     }
 
