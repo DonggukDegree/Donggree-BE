@@ -62,6 +62,9 @@ class FenceControllerTest extends RestDocsSupport {
                 fieldWithPath(prefix + "records[].bestSeconds")
                         .optional()
                         .description("힌트 없이 완성한 판의 가장 빠른 풀이 초. 없으면 null"),
+                fieldWithPath(prefix + "records[].topPercent")
+                        .optional()
+                        .description("같은 크기 기록 보유 회원 중 상위 퍼센트(1~100). 기록이 없거나 보유자가 5명 미만이면 null"),
                 fieldWithPath(prefix + "solvedToday").description("오늘(한국 날짜) 한 판 이상 완성했는지. 오늘 10P 적립 여부와 같다"));
     }
 
@@ -72,7 +75,7 @@ class FenceControllerTest extends RestDocsSupport {
     }
 
     FenceStatisticsReadModel stats() {
-        return new FenceStatisticsReadModel(3, 12, 41, 118, null, true);
+        return new FenceStatisticsReadModel(3, 12, 41, 118, null, true, 12, 40, null);
     }
 
     @Test
