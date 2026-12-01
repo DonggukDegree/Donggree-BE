@@ -80,6 +80,7 @@ public class PlaceReviewQueryService {
                 review.getUpdatedAt(),
                 author == null ? null : author.nickname(),
                 author == null ? null : author.profileUrl(),
+                author != null && author.staff(),
                 review.isAuthor(memberId),
                 !review.isVisible());
     }

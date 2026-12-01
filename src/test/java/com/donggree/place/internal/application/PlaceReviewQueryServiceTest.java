@@ -43,7 +43,8 @@ class PlaceReviewQueryServiceTest {
     void setUp() {
         given(placeRepository.findByIdAndStatus(PLACE_ID, PlaceStatus.VISIBLE))
                 .willReturn(Optional.of(PlaceFixtures.place(PLACE_ID, "동국반점", NEAR_CAMPUS)));
-        given(userLookupService.findProfiles(any())).willReturn(Map.of(100L, new MemberProfile(100L, "김아코", null)));
+        given(userLookupService.findProfiles(any()))
+                .willReturn(Map.of(100L, new MemberProfile(100L, "김아코", null, false)));
     }
 
     @Test

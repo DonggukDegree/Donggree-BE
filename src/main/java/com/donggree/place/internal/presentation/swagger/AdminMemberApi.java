@@ -13,10 +13,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Admin Member", description = "신고 대시보드 회원 관리·정지. ADMIN 이상")
 public interface AdminMemberApi {
 
-    @Operation(summary = "회원 검색", description = "학번·이름·닉네임 부분 일치, 정지 중 필터, 가입 최신순 20개씩. 받은 신고 수 포함.")
+    @Operation(
+            summary = "회원 검색",
+            description = "학번·이름·닉네임 부분 일치, 정지 중·승인 대기 교직원 필터, 가입 최신순 20개씩. 받은 신고 수·회원 유형·교직원 승인 여부 포함.")
     ApiResponse<Page<MemberRow>> searchMembers(
             @Parameter(description = "검색어(생략 시 전체)") String keyword,
             @Parameter(description = "true면 지금 정지 중인 회원만") boolean suspended,
+            @Parameter(description = "true면 승인 대기 중인 교직원만") boolean staffPending,
             @Parameter(description = "0부터 시작하는 페이지") int page);
 
     @Operation(summary = "회원 상세", description = "이름·학번·단과대·학과, 받은 신고(리뷰 신고 + 장소 신고 정지), 정지 이력.")
@@ -28,4 +31,7 @@ public interface AdminMemberApi {
 
     @Operation(summary = "정지 해제", description = "정지 중인 회원을 바로 해제한다. 정지 중이 아니면 아무것도 하지 않는다.")
     ApiResponse<Void> liftSuspension(Long adminId, @Parameter(description = "회원 ID") Long memberId);
+
+    @Operation(summary = "교직원 승인", description = "승인 대기 중인 교직원을 승인한다. 교직원이 아니거나 이미 승인했으면 409(USER409_6).")
+    ApiResponse<Void> approveStaff(@Parameter(description = "회원 ID") Long memberId);
 }

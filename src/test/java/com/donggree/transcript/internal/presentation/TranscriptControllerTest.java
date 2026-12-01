@@ -38,6 +38,7 @@ import com.donggree.transcript.internal.domain.transcript.TranscriptCreateData;
 import com.donggree.transcript.internal.presentation.dto.CourseRecordUpdateRequest;
 import com.donggree.transcript.internal.presentation.dto.CourseRecordUpdateRequest.CourseItem;
 import com.donggree.user.UserIdentityService;
+import com.donggree.user.UserLookupService;
 import com.donggree.user.internal.application.exception.UserErrorCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -66,6 +67,7 @@ class TranscriptControllerTest extends RestDocsSupport {
     private final TranscriptCommandService transcriptCommandService = Mockito.mock(TranscriptCommandService.class);
     private final CurriculumLookupService curriculumLookupService = Mockito.mock(CurriculumLookupService.class);
     private final UserIdentityService memberIdentityService = Mockito.mock(UserIdentityService.class);
+    private final UserLookupService userLookupService = Mockito.mock(UserLookupService.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -75,6 +77,7 @@ class TranscriptControllerTest extends RestDocsSupport {
                 transcriptCommandService,
                 curriculumLookupService,
                 memberIdentityService,
+                userLookupService,
                 Mockito.mock(com.donggree.transcript.internal.application.TranscriptUploadTelemetry.class));
     }
 
@@ -351,6 +354,32 @@ class TranscriptControllerTest extends RestDocsSupport {
                                 "2023-1", "전공", "기초", "CSE1", "과목", 3, Grade.A_PLUS, false)),
                         "2023123456",
                         "홍길동");
+    }
+
+    @Test
+    void 동국대_학생이_아니면_성적표_조회_등록_수정을_403으로_막는다() throws Exception {
+        authenticate(1L);
+        Mockito.doThrow(new GeneralException(UserErrorCode.DONGGUK_STUDENT_ONLY))
+                .when(userLookupService)
+                .requireDonggukStudent(1L);
+
+        mockMvc.perform(get("/api/users/me/reports"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USER403_2"))
+                .andExpect(jsonPath("$.message").value("동국대 학생만 이용할 수 있어요."));
+        mockMvc.perform(multipart(HttpMethod.PUT, "/api/users/me/reports").file(pdfFile()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USER403_2"));
+        mockMvc.perform(patch("/api/users/me/reports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CourseRecordUpdateRequest(
+                                List.of(new CourseItem("2024-1", "전공", null, "GEN0000", "영점학점과목", 0, "P", false))))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USER403_2"));
+
+        then(transcriptQueryService).shouldHaveNoInteractions();
+        then(transcriptCommandService).shouldHaveNoInteractions();
+        then(memberIdentityService).shouldHaveNoInteractions();
     }
 
     @Test

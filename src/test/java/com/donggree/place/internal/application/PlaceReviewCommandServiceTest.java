@@ -19,6 +19,7 @@ import com.donggree.place.internal.domain.PlaceReview;
 import com.donggree.place.internal.domain.PlaceReviewRepository;
 import com.donggree.place.internal.domain.enums.PlaceStatus;
 import com.donggree.user.UserLookupService;
+import com.donggree.user.WriteAccess;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +43,7 @@ class PlaceReviewCommandServiceTest {
 
     @BeforeEach
     void setUp() {
-        given(userLookupService.isStudentVerified(MEMBER_ID)).willReturn(true);
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.ALLOWED);
         given(placeRepository.findByIdAndStatus(PLACE_ID, PlaceStatus.VISIBLE))
                 .willReturn(Optional.of(PlaceFixtures.place(PLACE_ID, "동국반점", NEAR_CAMPUS)));
         given(reviewRepository.saveAndFlush(any(PlaceReview.class))).willAnswer(invocation -> {
@@ -82,7 +83,7 @@ class PlaceReviewCommandServiceTest {
         given(placeRepository.findByIdAndStatus(PLACE_ID, PlaceStatus.VISIBLE)).willReturn(Optional.empty());
         assertError(() -> service.write(MEMBER_ID, PLACE_ID, GOOD), PlaceErrorCode.PLACE_NOT_FOUND);
 
-        given(userLookupService.isStudentVerified(MEMBER_ID)).willReturn(false);
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.STUDENT_VERIFICATION_REQUIRED);
         assertError(() -> service.write(MEMBER_ID, PLACE_ID, GOOD), PlaceErrorCode.VERIFICATION_REQUIRED);
         verify(reviewRepository, never()).saveAndFlush(any());
         verify(eventPublisher, never()).publishEvent(any());
@@ -102,8 +103,9 @@ class PlaceReviewCommandServiceTest {
         service.edit(MEMBER_ID, PLACE_ID, 30L, new WriteReviewCommand(5, "탕수육도 바삭하고 맛있어요"));
         assertThat(mine.getRating()).isEqualTo(5);
 
+        given(userLookupService.findWriteAccess(8L)).willReturn(WriteAccess.STUDENT_VERIFICATION_REQUIRED);
         assertError(() -> service.edit(8L, PLACE_ID, 30L, GOOD), PlaceErrorCode.VERIFICATION_REQUIRED);
-        given(userLookupService.isStudentVerified(8L)).willReturn(true);
+        given(userLookupService.findWriteAccess(8L)).willReturn(WriteAccess.ALLOWED);
         assertError(() -> service.edit(8L, PLACE_ID, 30L, GOOD), PlaceErrorCode.NOT_REVIEW_AUTHOR);
 
         mine.hide();

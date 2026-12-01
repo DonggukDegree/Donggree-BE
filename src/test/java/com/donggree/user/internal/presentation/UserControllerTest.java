@@ -12,10 +12,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.donggree.global.handler.GeneralExceptionAdvice;
 import com.donggree.global.support.RestDocsSupport;
 import com.donggree.user.internal.application.UserCommandService;
 import com.donggree.user.internal.application.UserQueryService;
+import com.donggree.user.internal.application.command.OnboardingCommand;
+import com.donggree.user.internal.application.command.UpdateUserInfoCommand;
 import com.donggree.user.internal.application.readmodel.UserInfoReadModel;
+import com.donggree.user.internal.domain.enums.MemberType;
+import com.donggree.user.internal.domain.enums.Role;
 import com.donggree.user.internal.presentation.dto.OnboardingRequest;
 import com.donggree.user.internal.presentation.dto.UserInfoUpdateRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.MediaType;
+import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -38,6 +44,11 @@ class UserControllerTest extends RestDocsSupport {
         return new UserController(userQueryService, userCommandService);
     }
 
+    @Override
+    protected Object[] controllerAdvices() {
+        return new Object[] {new GeneralExceptionAdvice()};
+    }
+
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
@@ -49,7 +60,7 @@ class UserControllerTest extends RestDocsSupport {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList()));
 
-        OnboardingRequest request = new OnboardingRequest("2023123456", "하승연");
+        OnboardingRequest request = new OnboardingRequest(MemberType.STUDENT, "2023123456", "하승연");
 
         mockMvc.perform(post("/api/users/me/onboarding")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -61,7 +72,12 @@ class UserControllerTest extends RestDocsSupport {
                 .andDo(document(
                         "user-onboarding",
                         requestFields(
-                                fieldWithPath("studentId").description("학번"),
+                                fieldWithPath("memberType")
+                                        .description("회원 유형. STUDENT(동국대 학생)·STAFF(교직원, 관리자 승인 대기로 시작)·EXTERNAL(외부인)"),
+                                fieldWithPath("studentId")
+                                        .optional()
+                                        .description(
+                                                "학번(10자 이하). STUDENT면 필수(없으면 400 USER400_2), STAFF·EXTERNAL이면 무시하고 저장하지 않음"),
                                 fieldWithPath("name").description("이름")),
                         responseFields(
                                 fieldWithPath("isSuccess").description("요청 성공 여부"),
@@ -69,7 +85,34 @@ class UserControllerTest extends RestDocsSupport {
                                 fieldWithPath("message").description("응답 메시지"),
                                 fieldWithPath("result").description("없음"))));
 
-        Mockito.verify(userCommandService).completeOnboarding(memberId, "2023123456", "하승연");
+        Mockito.verify(userCommandService)
+                .completeOnboarding(memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연"));
+    }
+
+    @Test
+    void 회원_유형_없이_온보딩하면_검증에_실패한다() throws Exception {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(1L, null, Collections.emptyList()));
+
+        mockMvc.perform(post("/api/users/me/onboarding")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\":\"2023123456\",\"name\":\"하승연\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALID400_1"))
+                .andExpect(jsonPath("$.result.memberType").exists());
+        Mockito.verifyNoInteractions(userCommandService);
+    }
+
+    @Test
+    void 교직원은_학번_없이_온보딩_요청을_보낼_수_있다() throws Exception {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(1L, null, Collections.emptyList()));
+
+        mockMvc.perform(post("/api/users/me/onboarding")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberType\":\"STAFF\",\"studentId\":null,\"name\":\"김교수\"}"))
+                .andExpect(status().isOk());
+        Mockito.verify(userCommandService).completeOnboarding(1L, new OnboardingCommand(MemberType.STAFF, null, "김교수"));
     }
 
     @Test
@@ -79,7 +122,7 @@ class UserControllerTest extends RestDocsSupport {
                 .setAuthentication(new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList()));
 
         given(userQueryService.getUserInfo(memberId))
-                .willReturn(new UserInfoReadModel("2023123456", "하승연", "하승연", false, true));
+                .willReturn(new UserInfoReadModel("2023123456", "하승연", "하승연", false, true, Role.STUDENT, false, true));
 
         mockMvc.perform(get("/api/users/me"))
                 .andExpect(status().isOk())
@@ -96,11 +139,20 @@ class UserControllerTest extends RestDocsSupport {
                                 fieldWithPath("isSuccess").description("요청 성공 여부"),
                                 fieldWithPath("code").description("응답 코드"),
                                 fieldWithPath("message").description("응답 메시지"),
-                                fieldWithPath("result.studentId").description("학번"),
+                                fieldWithPath("result.studentId")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("학번. 교직원·외부인은 null"),
                                 fieldWithPath("result.name").description("이름"),
                                 fieldWithPath("result.nickname").description("닉네임"),
                                 fieldWithPath("result.identityVerified").description("PDF 본인 인증 완료 여부"),
-                                fieldWithPath("result.schoolEmailVerified").description("학교 이메일 인증 완료 여부"))));
+                                fieldWithPath("result.schoolEmailVerified").description("학교 이메일 인증 완료 여부"),
+                                fieldWithPath("result.memberType")
+                                        .description(
+                                                "회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN. 온보딩 전이면 STUDENT이므로 onboarded로 구분"),
+                                fieldWithPath("result.staffApproved")
+                                        .description("관리자 승인을 받은 교직원인지(교직원 배지). 승인 대기 교직원은 false"),
+                                fieldWithPath("result.onboarded").description("온보딩 완료 여부"))));
     }
 
     @Test
@@ -109,10 +161,10 @@ class UserControllerTest extends RestDocsSupport {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList()));
 
-        UserInfoUpdateRequest request = new UserInfoUpdateRequest("2023123456", "하승연", "동동이");
+        UserInfoUpdateRequest request = new UserInfoUpdateRequest("2023123456", "하승연", "동동이", null);
 
-        given(userCommandService.updateUserInfo(memberId, "2023123456", "하승연", "동동이"))
-                .willReturn(new UserInfoReadModel("2023123456", "하승연", "동동이", false, true));
+        given(userCommandService.updateUserInfo(memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이")))
+                .willReturn(new UserInfoReadModel("2023123456", "하승연", "동동이", false, true, Role.STUDENT, false, true));
 
         mockMvc.perform(patch("/api/users/me")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -128,18 +180,35 @@ class UserControllerTest extends RestDocsSupport {
                 .andDo(document(
                         "user-info-update",
                         requestFields(
-                                fieldWithPath("studentId").description("학번"),
+                                fieldWithPath("studentId")
+                                        .optional()
+                                        .description("학번(10자 이하). 동국대 학생(SUPER_ADMIN 포함, 외부인→학생 변경 포함)이면 필수"
+                                                + "(없으면 400 USER400_2), 교직원·외부인이면 무시"),
                                 fieldWithPath("name").description("이름"),
-                                fieldWithPath("nickname").description("닉네임")),
+                                fieldWithPath("nickname").description("닉네임"),
+                                fieldWithPath("memberType")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("바꿀 회원 유형(STUDENT·STAFF·EXTERNAL). null이거나 지금과 같으면 유지."
+                                                + " 외부인만 STUDENT 또는 STAFF(승인 대기)로 바꿀 수 있고, 그 밖의 변경은 409(USER409_5)")),
                         responseFields(
                                 fieldWithPath("isSuccess").description("요청 성공 여부"),
                                 fieldWithPath("code").description("응답 코드"),
                                 fieldWithPath("message").description("응답 메시지"),
-                                fieldWithPath("result.studentId").description("학번"),
+                                fieldWithPath("result.studentId")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("학번. 교직원·외부인은 null"),
                                 fieldWithPath("result.name").description("이름"),
                                 fieldWithPath("result.nickname").description("닉네임"),
                                 fieldWithPath("result.identityVerified").description("PDF 본인 인증 완료 여부"),
-                                fieldWithPath("result.schoolEmailVerified").description("학교 이메일 인증 완료 여부"))));
+                                fieldWithPath("result.schoolEmailVerified").description("학교 이메일 인증 완료 여부"),
+                                fieldWithPath("result.memberType")
+                                        .description(
+                                                "회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN. 온보딩 전이면 STUDENT이므로 onboarded로 구분"),
+                                fieldWithPath("result.staffApproved")
+                                        .description("관리자 승인을 받은 교직원인지(교직원 배지). 승인 대기 교직원은 false"),
+                                fieldWithPath("result.onboarded").description("온보딩 완료 여부"))));
     }
 
     @Test

@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 장소 정보 화면용 상세. 최초 등록자는 닉네임만 공개하고(탈퇴 등으로 없으면 null), 수정자는 공개하지 않는다.
+ * 장소 정보 화면용 상세. 최초 등록자는 닉네임(탈퇴 등으로 없으면 null)과 교직원 배지 여부만 공개하고, 수정자는 공개하지 않는다.
  * 버전은 정보 수정 요청에 그대로 돌려받는다.
  */
 public record PlaceDetailReadModel(
@@ -25,11 +25,13 @@ public record PlaceDetailReadModel(
         LocalDateTime infoUpdatedAt,
         Long version,
         String registrantNickname,
+        boolean registrantStaff,
         Double averageRating,
         long reviewCount,
         List<PlaceTag> tags) {
 
-    public static PlaceDetailReadModel from(Place place, String registrantNickname, RatingSummary rating) {
+    public static PlaceDetailReadModel from(
+            Place place, String registrantNickname, boolean registrantStaff, RatingSummary rating) {
         return new PlaceDetailReadModel(
                 place.getId(),
                 place.getName(),
@@ -46,6 +48,7 @@ public record PlaceDetailReadModel(
                 place.getInfoUpdatedAt(),
                 place.getVersion(),
                 registrantNickname,
+                registrantStaff,
                 rating.averageRating(),
                 rating.reviewCount(),
                 place.info().tags());

@@ -30,6 +30,7 @@ import com.donggree.place.internal.domain.enums.PlaceCategory;
 import com.donggree.place.internal.domain.enums.PlaceStatus;
 import com.donggree.place.internal.domain.enums.PlaceSubCategory;
 import com.donggree.user.UserLookupService;
+import com.donggree.user.WriteAccess;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +62,7 @@ class PlaceCommandServiceTest {
     @BeforeEach
     void setUp() {
         given(placeQueries.findRatingSummary(any())).willReturn(RatingSummary.EMPTY);
-        given(userLookupService.isStudentVerified(MEMBER_ID)).willReturn(true);
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.ALLOWED);
         given(placeRepository.findByStatusAndLatitudeBetweenAndLongitudeBetween(
                         eq(PlaceStatus.VISIBLE), anyDouble(), anyDouble(), anyDouble(), anyDouble()))
                 .willReturn(List.of());
@@ -86,11 +87,25 @@ class PlaceCommandServiceTest {
 
     @Test
     void 미인증_회원은_403으로_막는다() {
-        given(userLookupService.isStudentVerified(MEMBER_ID)).willReturn(false);
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.STUDENT_VERIFICATION_REQUIRED);
 
         assertError(
                 () -> service.register(MEMBER_ID, command("동국반점", PlaceCategory.RESTAURANT, PlaceSubCategory.CHINESE)),
                 PlaceErrorCode.VERIFICATION_REQUIRED);
+    }
+
+    @Test
+    void 승인_전_교직원은_403_3_외부인은_403_4로_막는다() {
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.STAFF_APPROVAL_PENDING);
+        assertError(
+                () -> service.register(MEMBER_ID, command("동국반점", PlaceCategory.RESTAURANT, PlaceSubCategory.CHINESE)),
+                PlaceErrorCode.STAFF_APPROVAL_REQUIRED);
+
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.READ_ONLY);
+        assertError(
+                () -> service.register(MEMBER_ID, command("동국반점", PlaceCategory.RESTAURANT, PlaceSubCategory.CHINESE)),
+                PlaceErrorCode.WRITE_NOT_ALLOWED);
+        verify(placeRepository, never()).save(any());
     }
 
     @Test
@@ -195,7 +210,7 @@ class PlaceCommandServiceTest {
 
     @Test
     void 미인증_회원의_수정은_403으로_막는다() {
-        given(userLookupService.isStudentVerified(MEMBER_ID)).willReturn(false);
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.STUDENT_VERIFICATION_REQUIRED);
 
         assertEditError(
                 () -> service.editInfo(MEMBER_ID, PLACE_ID, edit(3L, "매일 10:00-22:00")),

@@ -68,6 +68,9 @@ app:
   report-notification:
     # 비우면 신고 접수 디스코드 알림을 보내지 않는다.
     discord-webhook-url: ${DISCORD_REPORT_WEBHOOK_URL:}
+  staff-notification:
+    # 비우면 교직원 승인 요청 디스코드 알림을 보내지 않는다.
+    discord-webhook-url: ${DISCORD_STAFF_WEBHOOK_URL:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
   sitemap:
