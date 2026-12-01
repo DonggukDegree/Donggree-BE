@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 동글맵 장소 리뷰 API. 로그인 필요, 학생 인증·작성자 확인은 응용 서비스가 한다. */
+/** 동글맵 장소 리뷰 API. 목록은 비로그인에게도 공개하고 쓰기는 로그인 필요, 학생 인증·작성자 확인은 응용 서비스가 한다. */
 @RestController
 @RequestMapping("/api/places/{placeId}/reviews")
 @RequiredArgsConstructor
@@ -35,7 +35,9 @@ public class PlaceReviewController implements PlaceReviewApi {
     @Override
     @GetMapping
     public ApiResponse<ReviewPageResponse> getReviews(
-            @LoginMemberId Long memberId, @PathVariable Long placeId, @RequestParam(required = false) Long cursor) {
+            @LoginMemberId(required = false) Long memberId,
+            @PathVariable Long placeId,
+            @RequestParam(required = false) Long cursor) {
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK,
                 ReviewPageResponse.from(reviewQueryService.getReviews(memberId, placeId, cursor)));

@@ -465,17 +465,76 @@ class SecurityConfigTest {
         mockMvc.perform(get("/api/faqs")).andExpect(status().isOk());
     }
 
-    // 동글맵은 열람도 로그인 회원만 가능하다. 쓰기의 학생 인증 여부는 응용 서비스가 검증한다.
+    // 동글맵 열람(목록·상세·리뷰 목록)과 사이트맵은 비로그인에게 공개하고, 중복 확인과 쓰기는 로그인이 필요하다.
+    // 쓰기의 학생 인증 여부는 응용 서비스가 검증한다.
     @Test
-    void 동글맵_장소_API는_로그인이_필요하다() throws Exception {
-        mockMvc.perform(get("/api/places")).andExpect(status().isUnauthorized());
+    void 동글맵_목록과_상세는_비로그인도_조회하고_중복확인과_쓰기는_로그인이_필요하다() throws Exception {
+        given(placeQueryService.getPlace(1L))
+                .willThrow(new com.donggree.global.apiPayload.exception.GeneralException(
+                        com.donggree.place.internal.application.exception.PlaceErrorCode.PLACE_NOT_FOUND));
+        mockMvc.perform(get("/api/places")).andExpect(status().isOk());
+        // 보안을 통과해 서비스까지 가고, 숨김·없는 장소는 회원과 같게 404다.
+        mockMvc.perform(get("/api/places/1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PLACE404_1"));
+        mockMvc.perform(get("/api/places/duplicates")
+                        .param("name", "동국반점")
+                        .param("latitude", "37.5585")
+                        .param("longitude", "126.999"))
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/places")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/places/1/info")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verify(placeQueryService, org.mockito.Mockito.never())
+                .findDuplicates(
+                        any(), org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble());
+        verifyNoInteractions(placeCommandService);
+
         mockMvc.perform(get("/api/places").header("Authorization", bearer("STUDENT")))
                 .andExpect(status().isOk());
-        verifyNoInteractions(placeCommandService);
+    }
+
+    // 다른 공개 경로처럼 잘못되거나 만료된 토큰은 비로그인으로 처리한다.
+    @Test
+    void 동글맵_공개_조회는_잘못된_토큰이면_비로그인으로_처리한다() throws Exception {
+        given(placeReviewQueryService.getReviews(
+                        org.mockito.ArgumentMatchers.isNull(),
+                        org.mockito.ArgumentMatchers.eq(1L),
+                        org.mockito.ArgumentMatchers.isNull()))
+                .willReturn(new com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel(
+                        java.util.List.of(), null, null));
+        mockMvc.perform(get("/api/places").header("Authorization", "Bearer invalid.token.value"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/places/1/reviews").header("Authorization", "Bearer invalid.token.value"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.myReview").isEmpty());
+        mockMvc.perform(get("/api/places/duplicates")
+                        .header("Authorization", "Bearer invalid.token.value")
+                        .param("name", "동국반점")
+                        .param("latitude", "37.5585")
+                        .param("longitude", "126.999"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 장소_사이트맵은_비로그인도_XML로_받는다() throws Exception {
+        given(placeQueryService.getSitemapEntries())
+                .willReturn(java.util.List.of(
+                        new com.donggree.place.internal.application.readmodel.PlaceSitemapEntryReadModel(
+                                3L, java.time.LocalDateTime.of(2026, 11, 30, 23, 10))));
+        mockMvc.perform(get("/api/sitemap/places.xml"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(org.hamcrest.Matchers.containsString(
+                                "<loc>https://donggree.site/map/places/3</loc><lastmod>2026-11-30</lastmod>")));
+        mockMvc.perform(post("/api/sitemap/places.xml")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -520,12 +579,40 @@ class SecurityConfigTest {
     }
 
     @Test
-    void 리뷰_API는_로그인이_필요하고_리뷰_숨김은_관리자만_가능하다() throws Exception {
-        mockMvc.perform(get("/api/places/1/reviews")).andExpect(status().isUnauthorized());
+    void 리뷰_목록은_비로그인도_조회하고_리뷰_쓰기는_로그인이_필요하며_리뷰_숨김은_관리자만_가능하다() throws Exception {
+        given(placeReviewQueryService.getReviews(
+                        org.mockito.ArgumentMatchers.isNull(),
+                        org.mockito.ArgumentMatchers.eq(1L),
+                        org.mockito.ArgumentMatchers.isNull()))
+                .willReturn(new com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel(
+                        java.util.List.of(), null, null));
+        mockMvc.perform(get("/api/places/1/reviews"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.myReview").isEmpty());
         mockMvc.perform(post("/api/places/1/reviews")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":4,\"content\":\"짜장면이 맛있고 양이 많아요\"}"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                "/api/places/1/reviews/2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":4,\"content\":\"짜장면이 맛있고 양이 많아요\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                        "/api/places/1/reviews/2"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/places/1/reviews/2/reports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"SPAM\"}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(reviewReportCommandService);
+        // 로그인 회원은 자기 ID로 조회한다.
+        given(placeReviewQueryService.getReviews(1L, 1L, null))
+                .willReturn(new com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel(
+                        java.util.List.of(), null, null));
+        mockMvc.perform(get("/api/places/1/reviews").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(placeReviewQueryService).getReviews(1L, 1L, null);
         mockMvc.perform(post("/api/admin/reviews/1/hide").header("Authorization", bearer("STUDENT")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(placeReviewCommandService, adminReviewCommandService);

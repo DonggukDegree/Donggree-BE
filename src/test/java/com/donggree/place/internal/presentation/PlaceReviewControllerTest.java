@@ -110,6 +110,21 @@ class PlaceReviewControllerTest extends RestDocsSupport {
     }
 
     @Test
+    void 비로그인도_리뷰_목록을_조회하고_회원_ID_없이_서비스를_호출한다() throws Exception {
+        SecurityContextHolder.clearContext();
+        LocalDateTime at = LocalDateTime.of(2026, 11, 12, 18, 0);
+        PlaceReviewReadModel other =
+                new PlaceReviewReadModel(31L, 5, "짜장면이 맛있고 양이 많아요.", at, at, "김아코", null, false, false);
+        given(queryService.getReviews(null, 1L, null))
+                .willReturn(new PlaceReviewPageReadModel(List.of(other), null, null));
+
+        mockMvc.perform(RestDocumentationRequestBuilders.get("/api/places/{placeId}/reviews", 1L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.reviews[0].mine").value(false))
+                .andExpect(jsonPath("$.result.myReview").isEmpty());
+    }
+
+    @Test
     void 리뷰를_작성한다() throws Exception {
         given(commandService.write(MEMBER_ID, 1L, new WriteReviewCommand(4, "짜장면이 맛있고 양이 많아요.")))
                 .willReturn(30L);

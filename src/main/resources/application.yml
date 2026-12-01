@@ -70,6 +70,9 @@ app:
     discord-webhook-url: ${DISCORD_REPORT_WEBHOOK_URL:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
+  sitemap:
+    # 사이트맵 장소 주소(<사이트 주소>/map/places/{id})의 기준 사이트 주소
+    site-url: ${SITEMAP_SITE_URL:https://donggree.site}
 
 management:
   endpoints:

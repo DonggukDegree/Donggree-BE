@@ -4,6 +4,7 @@ import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.place.internal.application.exception.PlaceErrorCode;
 import com.donggree.place.internal.application.readmodel.PlaceDetailReadModel;
 import com.donggree.place.internal.application.readmodel.PlaceDuplicatesReadModel;
+import com.donggree.place.internal.application.readmodel.PlaceSitemapEntryReadModel;
 import com.donggree.place.internal.application.readmodel.PlaceSummaryReadModel;
 import com.donggree.place.internal.application.readmodel.RatingSummary;
 import com.donggree.place.internal.domain.GeoPoint;
@@ -16,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 동글맵 장소 조회(Query) 응용 서비스. 로그인 회원 누구나 조회한다. */
+/** 동글맵 장소 조회(Query) 응용 서비스. 목록·상세·사이트맵은 비로그인 방문자도 회원과 같은 결과를 본다. */
 @Service
 @RequiredArgsConstructor
 public class PlaceQueryService {
@@ -44,6 +45,12 @@ public class PlaceQueryService {
                 .findByIdAndStatus(placeId, PlaceStatus.VISIBLE)
                 .map(detailReader::read)
                 .orElseThrow(() -> new GeneralException(PlaceErrorCode.PLACE_NOT_FOUND));
+    }
+
+    /** 검색 엔진에 알릴 숨기지 않은 장소. 숨김 장소는 상세가 404라 넣지 않는다. */
+    @Transactional(readOnly = true)
+    public List<PlaceSitemapEntryReadModel> getSitemapEntries() {
+        return placeQueries.findVisibleSitemapEntries();
     }
 
     @Transactional(readOnly = true)

@@ -100,6 +100,17 @@ public class SecurityConfig {
                             .permitAll();
                     // FAQ는 비로그인 홈의 푸터에서도 들어올 수 있어야 하므로 읽기만 공개한다.
                     auth.requestMatchers(HttpMethod.GET, "/api/faqs").permitAll();
+                    // 동글맵 열람(목록·상세·리뷰 목록)과 장소 사이트맵은 비로그인에게도 공개한다.
+                    // 상세 패턴(/api/places/*)이 중복 확인까지 열지 않도록 중복 확인을 먼저 인증 대상으로 둔다. 쓰기는 모두 인증 필요.
+                    auth.requestMatchers(HttpMethod.GET, "/api/places/duplicates")
+                            .authenticated();
+                    auth.requestMatchers(
+                                    HttpMethod.GET,
+                                    "/api/places",
+                                    "/api/places/*",
+                                    "/api/places/*/reviews",
+                                    "/api/sitemap/places.xml")
+                            .permitAll();
                     // 울타리치기 판 발급·힌트는 비회원도 플레이할 수 있게 공개한다. 완성 기록·통계는 인증이 필요하다.
                     auth.requestMatchers(HttpMethod.POST, "/api/games/fence/puzzles", "/api/games/fence/hints")
                             .permitAll();

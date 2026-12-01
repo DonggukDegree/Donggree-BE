@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.global.config.QueryDslConfig;
+import com.donggree.place.internal.application.readmodel.PlaceSitemapEntryReadModel;
 import com.donggree.place.internal.application.readmodel.PlaceSummaryReadModel;
 import com.donggree.place.internal.domain.GeoPoint;
 import com.donggree.place.internal.domain.MenuItem;
@@ -76,6 +77,32 @@ class PlacePersistenceTest {
                 .containsExactly(visible.getId());
         assertThat(placeRepository.findByIdAndStatus(hidden.getId(), PlaceStatus.VISIBLE))
                 .isEmpty();
+    }
+
+    @Test
+    void 사이트맵은_숨김_장소를_빼고_ID순으로_마지막_수정_시각을_반환한다() {
+        Place first = save("동국반점", NEAR_CAMPUS);
+        Place hidden = save("숨김식당", NEAR_CAMPUS);
+        Place second = save("필동카페", NEAR_CAMPUS);
+        entityManager
+                .createNativeQuery("UPDATE place SET status = 'HIDDEN' WHERE id = :id")
+                .setParameter("id", hidden.getId())
+                .executeUpdate();
+        LocalDateTime firstUpdatedAt = LocalDateTime.of(2026, 11, 12, 18, 0);
+        LocalDateTime secondUpdatedAt = LocalDateTime.of(2026, 11, 30, 23, 10);
+        for (var update : List.of(List.of(first.getId(), firstUpdatedAt), List.of(second.getId(), secondUpdatedAt))) {
+            entityManager
+                    .createNativeQuery("UPDATE place SET updated_at = :at WHERE id = :id")
+                    .setParameter("at", update.get(1))
+                    .setParameter("id", update.get(0))
+                    .executeUpdate();
+        }
+
+        assertThat(placeQueries.findVisibleSitemapEntries())
+                .extracting(PlaceSitemapEntryReadModel::id, PlaceSitemapEntryReadModel::updatedAt)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(first.getId(), firstUpdatedAt),
+                        org.assertj.core.groups.Tuple.tuple(second.getId(), secondUpdatedAt));
     }
 
     @Test
