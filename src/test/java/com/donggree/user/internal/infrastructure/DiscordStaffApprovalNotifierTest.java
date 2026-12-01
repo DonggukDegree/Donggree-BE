@@ -19,16 +19,16 @@ class DiscordStaffApprovalNotifierTest {
 
     private static final String WEBHOOK = "https://discord.example.invalid/api/webhooks/test";
 
-    private final StaffApprovalRequestedEvent event = new StaffApprovalRequestedEvent(42L, "@everyone");
+    private final StaffApprovalRequestedEvent event = new StaffApprovalRequestedEvent(42L);
 
     @Test
-    void 회원_ID와_닉네임과_관리자_화면_안내만_보내고_멘션은_막는다() {
+    void 회원_ID와_관리자_화면_안내만_보내고_멘션은_막는다() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(WEBHOOK))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.allowed_mentions.parse", Matchers.empty()))
-                .andExpect(jsonPath("$.content", Matchers.containsString("교직원 승인 요청이 들어왔어요. 회원 #42 (@everyone)")))
+                .andExpect(jsonPath("$.content", Matchers.containsString("교직원 승인 요청이 들어왔어요. 회원 #42\n")))
                 .andExpect(jsonPath("$.content", Matchers.containsString("관리자 회원 관리 화면")))
                 .andRespond(withSuccess());
 
@@ -63,8 +63,8 @@ class DiscordStaffApprovalNotifierTest {
     }
 
     @Test
-    void 닉네임이_없으면_대체_문구를_쓴다() {
-        assertThat(DiscordStaffApprovalNotifier.content(new StaffApprovalRequestedEvent(7L, null)))
-                .contains("회원 #7 (닉네임 없음)");
+    void 닉네임_등_개인정보는_보내지_않는다() {
+        assertThat(DiscordStaffApprovalNotifier.content(new StaffApprovalRequestedEvent(7L)))
+                .isEqualTo("🙋 교직원 승인 요청이 들어왔어요. 회원 #7\n관리자 회원 관리 화면에서 승인 대기 교직원을 확인해주세요.");
     }
 }

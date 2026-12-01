@@ -141,7 +141,7 @@ public class UserCommandService {
 
     private void publishIfStaffPending(Member member) {
         if (member.isStaffApprovalPending()) {
-            eventPublisher.publishEvent(new StaffApprovalRequestedEvent(member.getId(), member.getNickname()));
+            eventPublisher.publishEvent(new StaffApprovalRequestedEvent(member.getId()));
         }
     }
 }

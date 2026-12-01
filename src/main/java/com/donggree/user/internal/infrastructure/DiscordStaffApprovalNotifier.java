@@ -13,9 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * 교직원 승인 요청을 디스코드 웹훅으로 알린다. 회원 ID와 닉네임만 보내고 이름·학번·이메일은 보내지 않는다.
+ * 교직원 승인 요청을 디스코드 웹훅으로 알린다. 회원 ID만 보내고 닉네임(온보딩 직후 실명과 같을 수 있음)·이름·학번·이메일은 보내지 않는다.
  *
- * <p>닉네임에 @everyone 같은 멘션이 있어도 울리지 않도록 allowed_mentions를 비운다.
+ * <p>본문에 멘션이 섞여도 울리지 않도록 allowed_mentions를 비운다.
  * 알림 실패는 가입·유형 변경과 무관하므로 경고 로그만 남기고 다시 던지지 않는다(웹훅 주소는 로그에 남기지 않음).
  */
 @Slf4j
@@ -70,8 +70,6 @@ public class DiscordStaffApprovalNotifier implements StaffApprovalNotifier {
     }
 
     static String content(StaffApprovalRequestedEvent event) {
-        String nickname = event.nickname() == null ? "닉네임 없음" : event.nickname();
-        return "🙋 교직원 승인 요청이 들어왔어요. 회원 #" + event.memberId() + " (" + nickname + ")"
-                + "\n관리자 회원 관리 화면에서 승인 대기 교직원을 확인해주세요.";
+        return "🙋 교직원 승인 요청이 들어왔어요. 회원 #" + event.memberId() + "\n관리자 회원 관리 화면에서 승인 대기 교직원을 확인해주세요.";
     }
 }

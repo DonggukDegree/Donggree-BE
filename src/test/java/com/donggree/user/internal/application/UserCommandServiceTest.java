@@ -229,7 +229,7 @@ class UserCommandServiceTest {
         assertThat(member.getStudentId()).isNull();
         assertThat(member.isStaffApprovalPending()).isTrue();
         assertThat(member.hasCompletedOnboarding()).isTrue();
-        verify(eventPublisher).publishEvent(new StaffApprovalRequestedEvent(memberId, "김교수"));
+        verify(eventPublisher).publishEvent(new StaffApprovalRequestedEvent(memberId));
     }
 
     @Test
@@ -314,7 +314,7 @@ class UserCommandServiceTest {
         assertThat(response.memberType()).isEqualTo(Role.STAFF);
         assertThat(response.staffApproved()).isFalse();
         assertThat(response.studentId()).isNull();
-        verify(eventPublisher).publishEvent(new StaffApprovalRequestedEvent(memberId, "교직원"));
+        verify(eventPublisher).publishEvent(new StaffApprovalRequestedEvent(memberId));
     }
 
     @Test
