@@ -32,18 +32,22 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     /**
      * 관리자 회원 검색. 학번·이름·닉네임 부분 일치, 가입 최신순.
      *
-     * @param suspendedOnly true면 now 기준 정지 중인 회원만
+     * @param suspendedOnly    true면 now 기준 정지 중인 회원만
+     * @param staffPendingOnly true면 승인 대기 중인 교직원만
      */
     // PostgreSQL은 타입 없는 null 파라미터를 `is null`에서 판정하지 못하므로 문자열로 형변환한다.
     @Query("select m from Member m where (cast(:keyword as String) is null"
             + " or m.studentId like concat('%', cast(:keyword as String), '%')"
             + " or m.name like concat('%', cast(:keyword as String), '%')"
             + " or m.nickname like concat('%', cast(:keyword as String), '%'))"
-            + " and (:suspendedOnly = false or m.suspendedUntil > :now)")
+            + " and (:suspendedOnly = false or m.suspendedUntil > :now)"
+            + " and (:staffPendingOnly = false or (m.role = com.donggree.user.internal.domain.enums.Role.STAFF"
+            + " and m.staffApprovedAt is null))")
     org.springframework.data.domain.Page<Member> search(
             @Param("keyword") String keyword,
             @Param("suspendedOnly") boolean suspendedOnly,
             @Param("now") java.time.LocalDateTime now,
+            @Param("staffPendingOnly") boolean staffPendingOnly,
             org.springframework.data.domain.Pageable pageable);
 
     @Query(value = "SELECT * FROM member WHERE oauth_id = :oauthId", nativeQuery = true)

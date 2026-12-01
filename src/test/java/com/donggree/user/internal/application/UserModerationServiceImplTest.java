@@ -16,6 +16,8 @@ import com.donggree.user.internal.domain.Member;
 import com.donggree.user.internal.domain.MemberRepository;
 import com.donggree.user.internal.domain.MemberSuspension;
 import com.donggree.user.internal.domain.MemberSuspensionRepository;
+import com.donggree.user.internal.domain.SchoolEmailAddress;
+import com.donggree.user.internal.domain.enums.MemberType;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -124,5 +126,56 @@ class UserModerationServiceImplTest {
                         service.suspend(new SuspendMemberCommand(9L, 3, SuspensionSource.ADMIN, null, null, null, 1L)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(e -> assertThat(((GeneralException) e).getCode()).isEqualTo(UserErrorCode.MEMBER_NOT_FOUND));
+    }
+
+    @Test
+    void 승인_대기_교직원만_승인하고_그_외는_409_없는_회원은_404다() {
+        Member staff = Member.registerKakaoMember("oauth-staff", "staff@example.invalid");
+        staff.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
+        given(memberRepository.findByIdForUpdate(8L)).willReturn(Optional.of(staff));
+        member.completeOnboarding(MemberType.STUDENT, "2026000001", "학생", LocalDateTime.now());
+        given(memberRepository.findByIdForUpdate(7L)).willReturn(Optional.of(member));
+
+        service.approveStaff(8L);
+
+        assertThat(staff.isApprovedStaff()).isTrue();
+        for (Long memberId : new Long[] {7L, 8L}) {
+            assertThatThrownBy(() -> service.approveStaff(memberId))
+                    .isInstanceOf(GeneralException.class)
+                    .satisfies(e ->
+                            assertThat(((GeneralException) e).getCode()).isEqualTo(UserErrorCode.NOT_PENDING_STAFF));
+        }
+        assertThatThrownBy(() -> service.approveStaff(9L))
+                .isInstanceOf(GeneralException.class)
+                .satisfies(e -> assertThat(((GeneralException) e).getCode()).isEqualTo(UserErrorCode.MEMBER_NOT_FOUND));
+    }
+
+    @Test
+    void 관리자_회원_정보에_교직원_승인_여부를_담는다() {
+        Member staff = Member.registerKakaoMember("oauth-staff", "staff@example.invalid");
+        ReflectionTestUtils.setField(staff, "id", 8L);
+        staff.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
+        staff.approveStaff(LocalDateTime.now());
+        given(memberRepository.findAllById(java.util.List.of(8L))).willReturn(java.util.List.of(staff));
+
+        var profile = service.findAdminProfiles(java.util.List.of(8L)).get(8L);
+
+        assertThat(profile.role()).isEqualTo("STAFF");
+        assertThat(profile.staffApproved()).isTrue();
+        assertThat(profile.studentId()).isNull();
+        assertThat(profile.schoolEmailVerified()).isFalse();
+    }
+
+    @Test
+    void 관리자_회원_정보에_학교_이메일_인증_여부를_담는다() {
+        Member student = Member.registerKakaoMember("oauth-student", "student@example.invalid");
+        ReflectionTestUtils.setField(student, "id", 9L);
+        student.completeOnboarding(MemberType.STUDENT, "2026000009", "김학생", LocalDateTime.now());
+        student.verifySchoolEmail(SchoolEmailAddress.fromLocalPart("student"), LocalDateTime.now());
+        given(memberRepository.findAllById(java.util.List.of(9L))).willReturn(java.util.List.of(student));
+
+        var profile = service.findAdminProfiles(java.util.List.of(9L)).get(9L);
+
+        assertThat(profile.schoolEmailVerified()).isTrue();
     }
 }

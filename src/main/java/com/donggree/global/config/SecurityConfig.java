@@ -131,7 +131,8 @@ public class SecurityConfig {
 
     /**
      * 역할 계층을 정의한다. 상위 역할은 하위 역할의 권한을 모두 포함한다.
-     * SUPER_ADMIN > ADMIN > STUDENT.
+     * SUPER_ADMIN > ADMIN > STUDENT. 회원 역할에 ADMIN은 더 이상 없지만(V14_2에서 SUPER_ADMIN으로 변경)
+     * 기존 {@code hasRole('ADMIN')} 검사가 그대로 동작하도록 계층에 남긴다. STAFF·EXTERNAL은 관리자 권한이 없다.
      * 이 빈은 메서드 시큐리티(@PreAuthorize)와 HTTP 경로 인가 모두에 자동 적용된다.
      */
     @Bean

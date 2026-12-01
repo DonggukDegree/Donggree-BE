@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 신고 대시보드의 회원 관리 API. 회원 검색·상세와 신고와 별개인 관리자 정지·해제. */
+/** 신고 대시보드의 회원 관리 API. 회원 검색·상세, 신고와 별개인 관리자 정지·해제, 교직원 승인. */
 @RestController
 @RequestMapping("/api/admin/members")
 @RequiredArgsConstructor
@@ -35,8 +35,10 @@ public class AdminMemberController implements AdminMemberApi {
     public ApiResponse<Page<MemberRow>> searchMembers(
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "false") boolean suspended,
+            @RequestParam(defaultValue = "false") boolean staffPending,
             @RequestParam(defaultValue = "0") int page) {
-        return ApiResponse.onSuccess(GeneralSuccessCode.OK, memberService.searchMembers(keyword, suspended, page));
+        return ApiResponse.onSuccess(
+                GeneralSuccessCode.OK, memberService.searchMembers(keyword, suspended, staffPending, page));
     }
 
     @Override
@@ -59,6 +61,13 @@ public class AdminMemberController implements AdminMemberApi {
     @PostMapping("/{memberId}/suspensions/lift")
     public ApiResponse<Void> liftSuspension(@LoginMemberId Long adminId, @PathVariable Long memberId) {
         memberService.lift(memberId, adminId);
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK);
+    }
+
+    @Override
+    @PostMapping("/{memberId}/staff-approval")
+    public ApiResponse<Void> approveStaff(@PathVariable Long memberId) {
+        memberService.approveStaff(memberId);
         return ApiResponse.onSuccess(GeneralSuccessCode.OK);
     }
 }
