@@ -1,5 +1,6 @@
 package com.donggree.place.internal.application;
 
+import com.donggree.place.internal.application.readmodel.PlaceSitemapEntryReadModel;
 import com.donggree.place.internal.application.readmodel.PlaceSummaryReadModel;
 import com.donggree.place.internal.application.readmodel.RatingSummary;
 import com.donggree.place.internal.domain.Place;
@@ -20,6 +21,9 @@ public interface PlaceQueries {
      * 서비스 영역이 캠퍼스 반경 1.5km라 화면 영역별 조회 없이 한 번에 내려준다.
      */
     List<PlaceSummaryReadModel> findVisibleSummaries();
+
+    /** 사이트맵에 올릴 숨기지 않은 장소의 ID·마지막 수정 시각(ID순). */
+    List<PlaceSitemapEntryReadModel> findVisibleSitemapEntries();
 
     /** 리뷰가 있는 장소별 별점 요약. 숨기거나 지운 리뷰는 세지 않는다. */
     Map<Long, RatingSummary> findRatingSummaries();

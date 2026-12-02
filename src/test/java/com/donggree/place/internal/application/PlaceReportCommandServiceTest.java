@@ -23,6 +23,7 @@ import com.donggree.place.internal.domain.enums.PlaceReportReason;
 import com.donggree.place.internal.domain.enums.PlaceReportStatus;
 import com.donggree.place.internal.domain.enums.PlaceStatus;
 import com.donggree.user.UserLookupService;
+import com.donggree.user.WriteAccess;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,7 @@ class PlaceReportCommandServiceTest {
 
     @BeforeEach
     void setUp() {
-        given(userLookupService.isStudentVerified(MEMBER_ID)).willReturn(true);
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.ALLOWED);
         place = PlaceFixtures.place(PLACE_ID, "동국반점", NEAR_CAMPUS);
         given(placeRepository.findByIdAndStatus(PLACE_ID, PlaceStatus.VISIBLE)).willReturn(Optional.of(place));
         given(reportRepository.countByPlaceIdAndStatus(PLACE_ID, PlaceReportStatus.PENDING))
@@ -92,7 +93,7 @@ class PlaceReportCommandServiceTest {
 
     @Test
     void 미인증_회원은_403으로_막는다() {
-        given(userLookupService.isStudentVerified(MEMBER_ID)).willReturn(false);
+        given(userLookupService.findWriteAccess(MEMBER_ID)).willReturn(WriteAccess.STUDENT_VERIFICATION_REQUIRED);
 
         assertError(() -> service.report(MEMBER_ID, PLACE_ID, closed()), PlaceErrorCode.VERIFICATION_REQUIRED);
     }

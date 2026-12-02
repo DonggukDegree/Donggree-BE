@@ -41,11 +41,14 @@ class PlaceDetailReaderTest {
     }
 
     @Test
-    void 등록자_닉네임을_조회해_담는다() {
-        given(userLookupService.findProfiles(List.of(1L))).willReturn(Map.of(1L, new MemberProfile(1L, "김아코", null)));
+    void 등록자_닉네임과_교직원_배지를_조회해_담는다() {
+        given(userLookupService.findProfiles(List.of(1L)))
+                .willReturn(Map.of(1L, new MemberProfile(1L, "김아코", null, true)));
 
-        assertThat(reader.read(PlaceFixtures.place(10L, "동국반점", NEAR_CAMPUS)).registrantNickname())
-                .isEqualTo("김아코");
+        var detail = reader.read(PlaceFixtures.place(10L, "동국반점", NEAR_CAMPUS));
+
+        assertThat(detail.registrantNickname()).isEqualTo("김아코");
+        assertThat(detail.registrantStaff()).isTrue();
     }
 
     @Test
@@ -54,6 +57,7 @@ class PlaceDetailReaderTest {
         ReflectionTestUtils.setField(anonymized, "createdBy", null);
 
         assertThat(reader.read(anonymized).registrantNickname()).isNull();
+        assertThat(reader.read(anonymized).registrantStaff()).isFalse();
         verify(userLookupService, never()).findProfiles(any());
 
         given(userLookupService.findProfiles(List.of(1L))).willReturn(Map.of());

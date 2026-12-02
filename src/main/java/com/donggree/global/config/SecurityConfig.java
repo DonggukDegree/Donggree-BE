@@ -92,10 +92,30 @@ public class SecurityConfig {
                     if (isLocal) {
                         auth.requestMatchers("/auth/test-login").permitAll();
                     }
+                    // 정각원의 비밀 비회원 플레이. 진행은 토큰으로만 오가고 DB·통계·포인트를 쓰지 않는다.
+                    auth.requestMatchers(
+                                    HttpMethod.POST,
+                                    "/api/games/mystery/guest/today",
+                                    "/api/games/mystery/guest/guesses")
+                            .permitAll();
                     // FAQ는 비로그인 홈의 푸터에서도 들어올 수 있어야 하므로 읽기만 공개한다.
                     auth.requestMatchers(HttpMethod.GET, "/api/faqs").permitAll();
                     // 동아리 사진은 <img>로 불러오므로 읽기만 공개한다(추측할 수 없는 저장 이름, 업로드는 로그인 필요).
                     auth.requestMatchers(HttpMethod.GET, "/api/clubs/images/*").permitAll();
+                    // 동글맵 열람(목록·상세·리뷰 목록)과 장소 사이트맵은 비로그인에게도 공개한다.
+                    // 상세 패턴(/api/places/*)이 중복 확인까지 열지 않도록 중복 확인을 먼저 인증 대상으로 둔다. 쓰기는 모두 인증 필요.
+                    auth.requestMatchers(HttpMethod.GET, "/api/places/duplicates")
+                            .authenticated();
+                    auth.requestMatchers(
+                                    HttpMethod.GET,
+                                    "/api/places",
+                                    "/api/places/*",
+                                    "/api/places/*/reviews",
+                                    "/api/sitemap/places.xml")
+                            .permitAll();
+                    // 울타리치기 판 발급·힌트는 비회원도 플레이할 수 있게 공개한다. 완성 기록·통계는 인증이 필요하다.
+                    auth.requestMatchers(HttpMethod.POST, "/api/games/fence/puzzles", "/api/games/fence/hints")
+                            .permitAll();
                     // 관리자 영역은 경로 단위로 1차 방어한다. (SUPER_ADMIN 전용 엔드포인트는 컨트롤러의 @PreAuthorize로 2차 방어)
                     // RoleHierarchy에 의해 SUPER_ADMIN은 ADMIN 권한을 포함한다.
                     auth.requestMatchers("/api/admin/**").hasRole("ADMIN");
@@ -124,7 +144,8 @@ public class SecurityConfig {
 
     /**
      * 역할 계층을 정의한다. 상위 역할은 하위 역할의 권한을 모두 포함한다.
-     * SUPER_ADMIN > ADMIN > STUDENT.
+     * SUPER_ADMIN > ADMIN > STUDENT. 회원 역할에 ADMIN은 더 이상 없지만(V14_2에서 SUPER_ADMIN으로 변경)
+     * 기존 {@code hasRole('ADMIN')} 검사가 그대로 동작하도록 계층에 남긴다. STAFF·EXTERNAL은 관리자 권한이 없다.
      * 이 빈은 메서드 시큐리티(@PreAuthorize)와 HTTP 경로 인가 모두에 자동 적용된다.
      */
     @Bean

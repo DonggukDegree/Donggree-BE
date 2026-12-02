@@ -12,10 +12,12 @@ import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.user.internal.application.command.RequestSchoolEmailCodeCommand;
 import com.donggree.user.internal.application.command.VerifySchoolEmailCodeCommand;
 import com.donggree.user.internal.application.exception.SchoolEmailErrorCode;
+import com.donggree.user.internal.application.exception.UserErrorCode;
 import com.donggree.user.internal.domain.Member;
 import com.donggree.user.internal.domain.MemberRepository;
 import com.donggree.user.internal.domain.SchoolEmailDeliveryStatus;
 import com.donggree.user.internal.domain.SchoolEmailVerification;
+import com.donggree.user.internal.domain.enums.MemberType;
 import com.donggree.user.internal.infrastructure.InMemorySchoolEmailMailQueue;
 import com.donggree.user.internal.infrastructure.InMemorySchoolEmailVerificationStore;
 import com.donggree.user.internal.infrastructure.SecureSchoolEmailCodes;
@@ -96,7 +98,7 @@ class SchoolEmailVerificationTransactionTest {
         mailQueue.open();
         oauthId = UUID.randomUUID().toString();
         Member member = Member.registerKakaoMember(oauthId, "test@example.invalid");
-        member.completeOnboarding("2026000001", "테스트");
+        member.completeOnboarding(MemberType.STUDENT, "2026000001", "테스트", LocalDateTime.now());
         memberId = members.saveAndFlush(member).getId();
         doAnswer(invocation -> {
                     sentCode.set(invocation.getArgument(1));
@@ -160,7 +162,7 @@ class SchoolEmailVerificationTransactionTest {
     void 다른_회원은_발송받은_코드를_사용할_수_없다() {
         request("student");
         Member other = Member.registerKakaoMember("other", "other@example.invalid");
-        other.completeOnboarding("2026000002", "다른이");
+        other.completeOnboarding(MemberType.STUDENT, "2026000002", "다른이", LocalDateTime.now());
         Long otherId = members.saveAndFlush(other).getId();
         assertError(
                 () -> service.verifyCode(otherId, new VerifySchoolEmailCodeCommand("student", sentCode.get())),
@@ -237,6 +239,26 @@ class SchoolEmailVerificationTransactionTest {
     }
 
     @Test
+    void 교직원과_외부인은_학교이메일_인증을_요청하거나_확인할_수_없다() {
+        for (MemberType type : new MemberType[] {MemberType.STAFF, MemberType.EXTERNAL}) {
+            Member member = Member.registerKakaoMember(UUID.randomUUID().toString(), "staff@example.invalid");
+            member.completeOnboarding(type, null, "교직원", LocalDateTime.now());
+            Long nonStudentId = members.saveAndFlush(member).getId();
+
+            for (Runnable action : new Runnable[] {
+                () -> service.requestCode(nonStudentId, new RequestSchoolEmailCodeCommand("student")),
+                () -> service.verifyCode(nonStudentId, new VerifySchoolEmailCodeCommand("student", "123456"))
+            }) {
+                assertThatThrownBy(action::run)
+                        .isInstanceOf(GeneralException.class)
+                        .satisfies(error -> assertThat(((GeneralException) error).getCode())
+                                .isEqualTo(UserErrorCode.DONGGUK_STUDENT_ONLY));
+            }
+        }
+        verifyNoInteractions(sender);
+    }
+
+    @Test
     void 허용되지_않은_도메인에는_발송하지_않는다() {
         assertError(() -> request("student@gmail.com"), SchoolEmailErrorCode.INVALID_EMAIL);
         verifyNoInteractions(sender);
@@ -247,7 +269,7 @@ class SchoolEmailVerificationTransactionTest {
         request("student");
         confirm("student", sentCode.get());
         Member other = Member.registerKakaoMember("duplicate-email-test", "other@example.invalid");
-        other.completeOnboarding("2026000002", "다른이");
+        other.completeOnboarding(MemberType.STUDENT, "2026000002", "다른이", LocalDateTime.now());
         Long otherId = members.saveAndFlush(other).getId();
         assertError(
                 () -> service.requestCode(otherId, new RequestSchoolEmailCodeCommand("Student")),

@@ -14,6 +14,8 @@ import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.graduation.internal.application.exception.GraduationErrorCode;
+import com.donggree.graduation.internal.application.exception.ReportUnavailableReason;
+import com.donggree.graduation.internal.application.exception.ReportUnavailableResult;
 import com.donggree.graduation.internal.application.readmodel.AreaDetailReadModel;
 import com.donggree.transcript.CourseRecordView;
 import com.donggree.transcript.TranscriptView;
@@ -625,12 +627,16 @@ class GraduationMajorScopeTest extends GraduationQueryTestSupport {
                 List.of(passed("CSE1", "과목", 3, "전공", "기초")));
         given(transcriptLookupService.findByMemberId(MEMBER_ID)).willReturn(Optional.of(transcript));
 
-        assertThatThrownBy(() -> service.getReport(MEMBER_ID))
-                .isInstanceOfSatisfying(GeneralException.class, error -> assertThat(error.getCode())
-                        .isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND));
+        var departmentUnresolved = ReportUnavailableResult.of(ReportUnavailableReason.DEPARTMENT_UNRESOLVED);
+        assertThatThrownBy(() -> service.getReport(MEMBER_ID)).isInstanceOfSatisfying(GeneralException.class, error -> {
+            assertThat(error.getCode()).isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND);
+            assertThat(error.getResult()).isEqualTo(departmentUnresolved);
+        });
         assertThatThrownBy(() -> service.getAreaDetail(MEMBER_ID, CourseType.FIRST_MAJOR))
-                .isInstanceOfSatisfying(GeneralException.class, error -> assertThat(error.getCode())
-                        .isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND));
+                .isInstanceOfSatisfying(GeneralException.class, error -> {
+                    assertThat(error.getCode()).isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND);
+                    assertThat(error.getResult()).isEqualTo(departmentUnresolved);
+                });
         verifyNoInteractions(curriculumLookupService);
     }
 }

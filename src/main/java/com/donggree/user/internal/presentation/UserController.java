@@ -31,7 +31,7 @@ public class UserController implements UserApi {
     @PostMapping("/onboarding")
     public ApiResponse<Void> completeOnboarding(
             @LoginMemberId Long memberId, @Valid @RequestBody OnboardingRequest request) {
-        userCommandService.completeOnboarding(memberId, request.studentId(), request.name());
+        userCommandService.completeOnboarding(memberId, request.toCommand());
         return ApiResponse.onSuccess(GeneralSuccessCode.OK);
     }
 
@@ -46,8 +46,8 @@ public class UserController implements UserApi {
     @PatchMapping
     public ApiResponse<UserInfoResponse> updateUserInfo(
             @LoginMemberId Long memberId, @Valid @RequestBody UserInfoUpdateRequest request) {
-        UserInfoResponse response = UserInfoResponse.from(
-                userCommandService.updateUserInfo(memberId, request.studentId(), request.name(), request.nickname()));
+        UserInfoResponse response =
+                UserInfoResponse.from(userCommandService.updateUserInfo(memberId, request.toCommand()));
         return ApiResponse.onSuccess(GeneralSuccessCode.OK, response);
     }
 

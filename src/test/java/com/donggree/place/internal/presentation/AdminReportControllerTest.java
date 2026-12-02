@@ -279,7 +279,7 @@ class AdminReportControllerTest extends RestDocsSupport {
         };
     }
 
-    private static FieldDescriptor[] placeItemFields() {
+    static FieldDescriptor[] placeItemFields() {
         return new FieldDescriptor[] {
             fieldWithPath("reportId").description("신고 ID"),
             fieldWithPath("reason").description("사유 코드"),

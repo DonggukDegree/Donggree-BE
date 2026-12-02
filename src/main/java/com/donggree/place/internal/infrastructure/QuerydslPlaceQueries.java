@@ -2,6 +2,7 @@ package com.donggree.place.internal.infrastructure;
 
 import com.donggree.place.internal.application.PlaceQueries;
 import com.donggree.place.internal.application.PlaceQueries.AdminReviewState;
+import com.donggree.place.internal.application.readmodel.PlaceSitemapEntryReadModel;
 import com.donggree.place.internal.application.readmodel.PlaceSummaryReadModel;
 import com.donggree.place.internal.application.readmodel.RatingSummary;
 import com.donggree.place.internal.domain.Place;
@@ -61,6 +62,19 @@ public class QuerydslPlaceQueries implements PlaceQueries {
                         null,
                         0,
                         List.of()))
+                .toList();
+    }
+
+    @Override
+    public List<PlaceSitemapEntryReadModel> findVisibleSitemapEntries() {
+        return queryFactory
+                .select(PLACE.id, PLACE.updatedAt)
+                .from(PLACE)
+                .where(PLACE.status.eq(PlaceStatus.VISIBLE))
+                .orderBy(PLACE.id.asc())
+                .fetch()
+                .stream()
+                .map(row -> new PlaceSitemapEntryReadModel(row.get(PLACE.id), row.get(PLACE.updatedAt)))
                 .toList();
     }
 

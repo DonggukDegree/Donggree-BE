@@ -17,6 +17,8 @@ public enum PlaceErrorCode implements BaseErrorCode {
     SELF_REVIEW_REPORT(HttpStatus.BAD_REQUEST, "PLACE400_6", "본인 리뷰는 신고할 수 없습니다."),
     VERIFICATION_REQUIRED(HttpStatus.FORBIDDEN, "PLACE403_1", "학생 인증 후 이용할 수 있습니다."),
     NOT_REVIEW_AUTHOR(HttpStatus.FORBIDDEN, "PLACE403_2", "본인 리뷰만 수정·삭제할 수 있습니다."),
+    STAFF_APPROVAL_REQUIRED(HttpStatus.FORBIDDEN, "PLACE403_3", "관리자 승인 후 교직원으로 이용할 수 있어요."),
+    WRITE_NOT_ALLOWED(HttpStatus.FORBIDDEN, "PLACE403_4", "동국대 학생 또는 승인된 교직원만 이용할 수 있어요."),
     PLACE_NOT_FOUND(HttpStatus.NOT_FOUND, "PLACE404_1", "존재하지 않는 장소입니다."),
     REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "PLACE404_2", "존재하지 않는 리뷰입니다."),
     REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "PLACE404_3", "존재하지 않는 신고입니다."),

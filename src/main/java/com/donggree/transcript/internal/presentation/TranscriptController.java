@@ -27,6 +27,7 @@ import com.donggree.transcript.internal.presentation.dto.TranscriptReportRespons
 import com.donggree.transcript.internal.presentation.dto.TranscriptReportResponse.SemesterCourses;
 import com.donggree.transcript.internal.presentation.swagger.TranscriptApi;
 import com.donggree.user.UserIdentityService;
+import com.donggree.user.UserLookupService;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
@@ -43,6 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+/** 성적표(학업정보) 조회·등록·수정 API. 동국대 학생(SUPER_ADMIN 포함)만 쓰며, 교직원·외부인은 403(USER403_2)이다. */
 @RestController
 @RequestMapping("/api/users/me/reports")
 @RequiredArgsConstructor
@@ -52,11 +54,13 @@ public class TranscriptController implements TranscriptApi {
     private final TranscriptCommandService transcriptCommandService;
     private final CurriculumLookupService curriculumLookupService;
     private final UserIdentityService memberIdentityService;
+    private final UserLookupService userLookupService;
     private final TranscriptUploadTelemetry telemetry;
 
     @Override
     @GetMapping
     public ApiResponse<TranscriptReportResponse> getTranscriptReport(@LoginMemberId Long memberId) {
+        userLookupService.requireDonggukStudent(memberId);
         TranscriptReportReadModel raw = transcriptQueryService.getTranscriptRawReport(memberId);
 
         List<Long> deptIds = Stream.of(
@@ -103,6 +107,8 @@ public class TranscriptController implements TranscriptApi {
     @PutMapping
     public ApiResponse<TranscriptCreateResponse> createTranscript(
             @LoginMemberId Long memberId, @RequestParam(value = "file", required = false) MultipartFile file) {
+        // 학생이 아니면 PDF를 파싱하기 전에 막는다. 본인 확인(validatePdfOwner)도 학생이 아니면 거절한다.
+        userLookupService.requireDonggukStudent(memberId);
         if (file == null || file.isEmpty()) {
             throw new GeneralException(TranscriptErrorCode.PDF_FILE_REQUIRED);
         }
@@ -185,6 +191,7 @@ public class TranscriptController implements TranscriptApi {
     @PatchMapping
     public ApiResponse<CourseRecordUpdateResponse> updateCourseRecords(
             @LoginMemberId Long memberId, @Valid @RequestBody CourseRecordUpdateRequest request) {
+        userLookupService.requireDonggukStudent(memberId);
         List<CourseRecordCreateCommand> courses = request.courses().stream()
                 .map(item -> {
                     try {
