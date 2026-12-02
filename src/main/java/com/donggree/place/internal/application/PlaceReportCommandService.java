@@ -38,9 +38,7 @@ public class PlaceReportCommandService {
      */
     @Transactional
     public Long report(Long memberId, Long placeId, ReportPlaceCommand command) {
-        if (!userLookupService.isStudentVerified(memberId)) {
-            throw new GeneralException(PlaceErrorCode.VERIFICATION_REQUIRED);
-        }
+        PlaceWriteAccessPolicy.require(userLookupService.findWriteAccess(memberId));
         Place place = placeRepository
                 .findByIdAndStatus(placeId, PlaceStatus.VISIBLE)
                 .orElseThrow(() -> new GeneralException(PlaceErrorCode.PLACE_NOT_FOUND));

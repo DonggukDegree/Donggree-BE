@@ -57,13 +57,15 @@ public record MysteryTodayResponse(
                                 t.clueText(),
                                 t.clueCategory()))
                         .toList(),
-                new Statistics(
-                        s.completedGames(),
-                        s.wonGames(),
-                        s.successRate(),
-                        s.averageAttempts(),
-                        s.currentStreak(),
-                        s.tier()),
+                s == null
+                        ? null
+                        : new Statistics(
+                                s.completedGames(),
+                                s.wonGames(),
+                                s.successRate(),
+                                s.averageAttempts(),
+                                s.currentStreak(),
+                                s.tier()),
                 a == null ? null : new Answer(a.department(), a.building(), a.method()));
     }
 

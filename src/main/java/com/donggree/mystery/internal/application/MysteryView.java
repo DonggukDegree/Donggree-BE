@@ -10,9 +10,31 @@ final class MysteryView {
     private MysteryView() {}
 
     static MysteryTodayReadModel of(DailyMysteryCase daily, MysteryPlayer player) {
+        int games = player.getCompletedGames();
+        var stats = new MysteryTodayReadModel.Statistics(
+                games,
+                player.getWonGames(),
+                games == 0 ? 0 : 100.0 * player.getWonGames() / games,
+                games == 0 ? null : (double) player.getTotalAttempts() / games,
+                player.getCurrentStreak(),
+                player.tier());
+        return of(daily, player.getStatus(), player.getSession(), player.finished(), stats);
+    }
+
+    /** 비회원은 통계 없이 오늘의 진행만 보여준다. */
+    static MysteryTodayReadModel ofGuest(DailyMysteryCase daily, MysteryGuestProgress progress) {
+        return of(daily, progress.status(), progress.session(), progress.finished(), null);
+    }
+
+    private static MysteryTodayReadModel of(
+            DailyMysteryCase daily,
+            Status status,
+            Session session,
+            boolean finished,
+            MysteryTodayReadModel.Statistics stats) {
         var data = daily.getData();
         List<MysteryTodayReadModel.Attempt> attempts = new ArrayList<>();
-        var source = player.getSession().attempts();
+        var source = session.attempts();
         for (int i = 0; i < source.size(); i++) {
             var a = source.get(i);
             var g = a.guess();
@@ -23,15 +45,7 @@ final class MysteryView {
                     a.clue() == null ? null : a.clue().text(),
                     a.clue() == null ? null : a.clue().category().name()));
         }
-        int games = player.getCompletedGames();
-        var stats = new MysteryTodayReadModel.Statistics(
-                games,
-                player.getWonGames(),
-                games == 0 ? 0 : 100.0 * player.getWonGames() / games,
-                games == 0 ? null : (double) player.getTotalAttempts() / games,
-                player.getCurrentStreak(),
-                player.tier());
-        var answer = player.finished()
+        var answer = finished
                 ? new MysteryTodayReadModel.Answer(
                         label(data.departments(), data.answer().departmentId()),
                         label(data.buildings(), data.answer().buildingId()),
@@ -43,7 +57,7 @@ final class MysteryView {
                         .plusDays(1)
                         .atStartOfDay(java.time.ZoneId.of("Asia/Seoul"))
                         .toInstant(),
-                player.getStatus().name(),
+                status.name(),
                 options(data.departments()),
                 options(data.buildings()),
                 options(data.methods()),

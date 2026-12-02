@@ -134,6 +134,7 @@ class PlaceControllerTest extends RestDocsSupport {
                         LocalDateTime.of(2026, 10, 27, 9, 30),
                         3L,
                         "김아코",
+                        true,
                         4.3,
                         12,
                         List.of(PlaceTag.SOLO_DINING, PlaceTag.MEAL_DATE)));
@@ -141,6 +142,7 @@ class PlaceControllerTest extends RestDocsSupport {
         mockMvc.perform(RestDocumentationRequestBuilders.get("/api/places/{placeId}", 1L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.registrantNickname").value("김아코"))
+                .andExpect(jsonPath("$.result.registrantStaff").value(true))
                 .andExpect(jsonPath("$.result.menus[1].price").isEmpty())
                 .andExpect(jsonPath("$.result.menus[0].recommended").value(true))
                 .andDo(document(
@@ -169,6 +171,8 @@ class PlaceControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.registrantNickname")
                                         .optional()
                                         .description("최초 등록자 닉네임. 탈퇴 등으로 없으면 null(\"탈퇴한 회원\"으로 표시)"),
+                                fieldWithPath("result.registrantStaff")
+                                        .description("최초 등록자가 승인된 교직원인지(교직원 배지). 탈퇴 등으로 없으면 false"),
                                 fieldWithPath("result.averageRating")
                                         .optional()
                                         .description("평균 별점(소수 첫째 자리). 리뷰가 없으면 null"),
@@ -313,6 +317,7 @@ class PlaceControllerTest extends RestDocsSupport {
                         LocalDateTime.of(2026, 11, 12, 18, 0),
                         4L,
                         "김아코",
+                        false,
                         4.3,
                         12,
                         List.of(PlaceTag.SOLO_DINING, PlaceTag.MEAL_DATE)));
@@ -356,6 +361,7 @@ class PlaceControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.registrantNickname")
                                         .optional()
                                         .description("최초 등록자 닉네임. 없으면 null"),
+                                fieldWithPath("result.registrantStaff").description("최초 등록자가 승인된 교직원인지(교직원 배지)"),
                                 fieldWithPath("result.averageRating").optional().description("평균 별점"),
                                 fieldWithPath("result.reviewCount").description("리뷰 수"),
                                 fieldWithPath("result.tags[]").description(TAGS_DESCRIPTION))));

@@ -13,8 +13,14 @@ import java.lang.annotation.Target;
  * {@code @PostMapping("/logout")
  * public ApiResponse<Void> logout(@LoginMemberId Long memberId) { ... }}
  * </pre>
+ *
+ * <p>비로그인에게도 공개한 API는 {@code @LoginMemberId(required = false)}로 받으며, 로그인하지 않았으면 null이 들어온다.
  */
 @Target(ElementType.PARAMETER)
 @Retention(RetentionPolicy.RUNTIME)
 @org.springframework.modulith.NamedInterface("auth")
-public @interface LoginMemberId {}
+public @interface LoginMemberId {
+
+    /** false면 로그인하지 않은 요청에 예외 대신 null을 주입한다. */
+    boolean required() default true;
+}

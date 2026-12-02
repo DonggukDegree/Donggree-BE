@@ -25,6 +25,7 @@ import com.donggree.place.internal.domain.enums.PlaceReportStatus;
 import com.donggree.place.internal.domain.enums.PlaceStatus;
 import com.donggree.place.internal.domain.enums.ReviewReportReason;
 import com.donggree.user.UserLookupService;
+import com.donggree.user.WriteAccess;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +51,7 @@ class ReviewReportCommandServiceTest {
 
     @BeforeEach
     void setUp() {
-        given(userLookupService.isStudentVerified(REPORTER_ID)).willReturn(true);
+        given(userLookupService.findWriteAccess(REPORTER_ID)).willReturn(WriteAccess.ALLOWED);
         given(placeRepository.findByIdAndStatus(PLACE_ID, PlaceStatus.VISIBLE))
                 .willReturn(Optional.of(PlaceFixtures.place(PLACE_ID, "동국반점", NEAR_CAMPUS)));
         review = PlaceReview.write(PLACE_ID, 7L, 1, "가".repeat(120));
@@ -98,8 +99,9 @@ class ReviewReportCommandServiceTest {
 
     @Test
     void 신고_조건을_어기면_막는다() {
+        given(userLookupService.findWriteAccess(7L)).willReturn(WriteAccess.STUDENT_VERIFICATION_REQUIRED);
         assertError(() -> service.report(7L, PLACE_ID, REVIEW_ID, ABUSE), PlaceErrorCode.VERIFICATION_REQUIRED);
-        given(userLookupService.isStudentVerified(7L)).willReturn(true);
+        given(userLookupService.findWriteAccess(7L)).willReturn(WriteAccess.ALLOWED);
         assertError(() -> service.report(7L, PLACE_ID, REVIEW_ID, ABUSE), PlaceErrorCode.SELF_REVIEW_REPORT);
 
         given(reportRepository.existsByReviewIdAndReporterIdAndStatus(

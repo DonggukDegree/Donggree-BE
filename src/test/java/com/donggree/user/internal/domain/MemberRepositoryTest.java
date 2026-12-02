@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.global.config.QueryDslConfig;
+import com.donggree.user.internal.domain.enums.MemberType;
 import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -36,7 +38,7 @@ class MemberRepositoryTest {
     @Test
     void 학번이_저장된_회원이_있는지_확인한다() {
         Member member = Member.registerKakaoMember("kakao-123", "alice@example.com");
-        member.completeOnboarding("2023123456", "하승연");
+        member.completeOnboarding(MemberType.STUDENT, "2023123456", "하승연", LocalDateTime.now());
         memberRepository.save(member);
 
         boolean exists = memberRepository.existsByStudentId("2023123456");
@@ -93,9 +95,9 @@ class MemberRepositoryTest {
     @Test
     void 정지_종료_시각만_읽고_검색은_학번_이름_닉네임_부분_일치로_최신순이다() {
         Member alice = Member.registerKakaoMember("kakao-alice", "alice@example.com");
-        alice.completeOnboarding("2023123456", "하승연");
+        alice.completeOnboarding(MemberType.STUDENT, "2023123456", "하승연", LocalDateTime.now());
         Member bob = Member.registerKakaoMember("kakao-bob", "bob@example.com");
-        bob.completeOnboarding("2024000001", "김아코");
+        bob.completeOnboarding(MemberType.STUDENT, "2024000001", "김아코", LocalDateTime.now());
         memberRepository.save(alice);
         memberRepository.save(bob);
         java.time.LocalDateTime until = java.time.LocalDateTime.of(2026, 12, 1, 9, 0);
@@ -109,6 +111,7 @@ class MemberRepositoryTest {
                 "2023",
                 false,
                 java.time.LocalDateTime.now(),
+                false,
                 org.springframework.data.domain.PageRequest.of(
                         0,
                         20,
@@ -119,6 +122,7 @@ class MemberRepositoryTest {
                 null,
                 false,
                 java.time.LocalDateTime.now(),
+                false,
                 org.springframework.data.domain.PageRequest.of(
                         0,
                         20,
@@ -130,6 +134,7 @@ class MemberRepositoryTest {
                                 "아코",
                                 false,
                                 java.time.LocalDateTime.now(),
+                                false,
                                 org.springframework.data.domain.PageRequest.of(0, 20))
                         .getContent())
                 .extracting(Member::getId)
@@ -137,11 +142,42 @@ class MemberRepositoryTest {
 
         // 정지 중 필터는 기준 시각보다 종료 시각이 늦은 회원만. 종료 시각이 지나면 빠진다.
         var page = org.springframework.data.domain.PageRequest.of(0, 20);
-        assertThat(memberRepository.search(null, true, until.minusDays(1), page).getContent())
+        assertThat(memberRepository
+                        .search(null, true, until.minusDays(1), false, page)
+                        .getContent())
                 .extracting(Member::getId)
                 .containsExactly(alice.getId());
-        assertThat(memberRepository.search(null, true, until, page).getContent())
+        assertThat(memberRepository.search(null, true, until, false, page).getContent())
                 .isEmpty();
+    }
+
+    @Test
+    void 승인_대기_교직원_필터는_승인_전_교직원만_찾고_새_칼럼을_저장한다() {
+        Member student = Member.registerKakaoMember("kakao-student", "student@example.com");
+        student.completeOnboarding(MemberType.STUDENT, "2023123456", "학생", LocalDateTime.now());
+        Member pending = Member.registerKakaoMember("kakao-pending", "pending@example.com");
+        pending.completeOnboarding(MemberType.STAFF, null, "대기", LocalDateTime.now());
+        Member approved = Member.registerKakaoMember("kakao-approved", "approved@example.com");
+        approved.completeOnboarding(MemberType.STAFF, null, "승인", LocalDateTime.now());
+        approved.approveStaff(LocalDateTime.now());
+        Member external = Member.registerKakaoMember("kakao-external", "external@example.com");
+        external.completeOnboarding(MemberType.EXTERNAL, null, "외부", LocalDateTime.now());
+        memberRepository.saveAll(java.util.List.of(student, pending, approved, external));
+        memberRepository.flush();
+        entityManager.clear();
+
+        var page = org.springframework.data.domain.PageRequest.of(0, 20);
+        assertThat(memberRepository
+                        .search(null, false, LocalDateTime.now(), true, page)
+                        .getContent())
+                .extracting(Member::getId)
+                .containsExactly(pending.getId());
+        Member reloaded = memberRepository.findById(approved.getId()).orElseThrow();
+        assertThat(reloaded.isApprovedStaff()).isTrue();
+        assertThat(reloaded.getOnboardedAt()).isNotNull();
+        assertThat(reloaded.getRole()).isEqualTo(com.donggree.user.internal.domain.enums.Role.STAFF);
+        assertThat(memberRepository.findById(external.getId()).orElseThrow().getRole())
+                .isEqualTo(com.donggree.user.internal.domain.enums.Role.EXTERNAL);
     }
 
     @Test

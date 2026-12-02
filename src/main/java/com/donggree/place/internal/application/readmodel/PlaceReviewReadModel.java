@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
  * @param rating           별점. 목록의 숨긴 리뷰면 null
  * @param content          본문. 목록의 숨긴 리뷰면 null
  * @param authorProfileUrl 프로필 사진 주소. 아직 수집하지 않아 없으면 기본 아바타
+ * @param authorStaff      작성자가 승인된 교직원인지(교직원 배지)
  * @param mine             요청 회원이 쓴 리뷰인지
  * @param hidden           신고 누적·관리자로 숨겨졌는지
  */
@@ -19,5 +20,6 @@ public record PlaceReviewReadModel(
         LocalDateTime updatedAt,
         String authorNickname,
         String authorProfileUrl,
+        boolean authorStaff,
         boolean mine,
         boolean hidden) {}

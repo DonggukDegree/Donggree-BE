@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, dev]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, 'release/**']
 
 permissions:
   contents: read
@@ -23,8 +23,9 @@ jobs:
           PR_HEAD_REF: ${{ github.head_ref }}
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [ "$PR_HEAD_REF" != "dev" ] || [ "$PR_HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error::main 대상 배포 PR은 같은 저장소의 dev 브랜치에서만 생성해야 합니다."
+          # 기본 원본은 dev. 미배포 기능을 건너뛰는 선별 배포만 같은 저장소의 release/* 브랜치를 허용한다.
+          if [ "$PR_HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ] || { [ "$PR_HEAD_REF" != "dev" ] && [[ "$PR_HEAD_REF" != release/* ]]; }; then
+            echo "::error::main 대상 배포 PR은 같은 저장소의 dev 또는 release/* 브랜치에서만 생성해야 합니다."
             exit 1
           fi
 

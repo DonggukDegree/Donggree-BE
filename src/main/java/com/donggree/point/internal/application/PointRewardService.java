@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>리뷰: 그 장소의 첫 리뷰면 500P, 아니면 100P. 지웠다 다시 써도 회원당 장소별 1회
  *   <li>장소 정보 수정 100P: 회원당 장소별 1회
  *   <li>추리 정답 해결 10P: 회원당 문제 날짜별 1회
+ *   <li>울타리치기 판 완성 10P: 회원당 하루 1회(여러 판을 풀어도 한 번)
  *   <li>동아리 요청 승인: 최초 등록 500P는 동아리당 1회, 모집 100P·기수 갱신 100P는 동아리·기수당 1회
  *   <li>장소·리뷰가 숨겨지면 해당 적립을 회수하고, 숨김이 풀리면 되살린다. 본인 삭제는 회수하지 않는다.
  * </ul>
@@ -67,8 +68,17 @@ public class PointRewardService {
     /** 서버가 확정한 문제 날짜를 대상으로 사용해 회원당 하루 한 번만 10P를 적립한다. */
     @Transactional
     public void rewardMysterySolved(Long memberId, LocalDate gameDate) {
-        long targetId = gameDate.getYear() * 10000L + gameDate.getMonthValue() * 100L + gameDate.getDayOfMonth();
-        grant(memberId, PointReason.MYSTERY_SOLVED, targetId);
+        grant(memberId, PointReason.MYSTERY_SOLVED, dateTarget(gameDate));
+    }
+
+    /** 서버 한국 날짜를 대상으로 사용해 회원당 하루 한 번만 10P를 적립한다. */
+    @Transactional
+    public void rewardFenceSolved(Long memberId, LocalDate solvedDate) {
+        grant(memberId, PointReason.FENCE_SOLVED, dateTarget(solvedDate));
+    }
+
+    private static long dateTarget(LocalDate date) {
+        return date.getYear() * 10000L + date.getMonthValue() * 100L + date.getDayOfMonth();
     }
 
     /** 관리자 승인으로 생긴 동아리 적립. 같은 동아리(·기수)는 먼저 받은 회원만 받는다. */

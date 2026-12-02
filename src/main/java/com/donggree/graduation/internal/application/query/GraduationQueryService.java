@@ -9,6 +9,8 @@ import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.graduation.event.GraduationReportViewedEvent;
 import com.donggree.graduation.internal.application.evaluation.EvaluationInputMapper;
 import com.donggree.graduation.internal.application.exception.GraduationErrorCode;
+import com.donggree.graduation.internal.application.exception.ReportUnavailableReason;
+import com.donggree.graduation.internal.application.exception.ReportUnavailableResult;
 import com.donggree.graduation.internal.application.readmodel.AreaDetailReadModel;
 import com.donggree.graduation.internal.application.readmodel.GraduationReportReadModel;
 import com.donggree.graduation.internal.application.readmodel.GraduationReportReadModel.AdditionalNotice;
@@ -97,7 +99,7 @@ public class GraduationQueryService {
     private ReportEvaluation evaluateTranscript(TranscriptView transcript) {
         // 미식별 학과 성적표는 조회·관리만 허용하고 다른 학과의 세트로 대신 판정하지 않는다.
         if (transcript.departmentId() == null) {
-            throw new GeneralException(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND);
+            throw reportUnavailable(ReportUnavailableReason.DEPARTMENT_UNRESOLVED);
         }
         Map<String, CourseClassificationView> classifications = buildClassifications(transcript);
         ResolvedRules resolved = resolveScopedRules(transcript, classifications);
@@ -300,7 +302,12 @@ public class GraduationQueryService {
     private RequirementSetView findRequirementSet(Long departmentId, int admissionYear, boolean engineeringCertified) {
         return curriculumLookupService
                 .findActiveRequirementSet(departmentId, admissionYear, engineeringCertified)
-                .orElseThrow(() -> new GeneralException(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND));
+                .orElseThrow(() -> reportUnavailable(ReportUnavailableReason.REQUIREMENT_SET_MISSING));
+    }
+
+    /** 기존 코드·상태(404 GRADUATION404_2)를 유지하고 화면 안내용 세부 사유만 result에 싣는다. */
+    private static GeneralException reportUnavailable(ReportUnavailableReason reason) {
+        return new GeneralException(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND, ReportUnavailableResult.of(reason));
     }
 
     private List<GraduationRuleView> filterRules(Long requirementSetId, MajorRole role) {
