@@ -180,9 +180,14 @@ operation::transcript-update-course-records[]
 
 operation::graduation-get-report[]
 
-성적표가 없으면 404(GRADUATION404_1), 학생의 학과·입학년도에 적용 가능한 활성 졸업 요건 세트가 없으면 404(GRADUATION404_2)를 반환한다. 적용 가능한 활성 세트가 없을 때의 응답은 다음과 같다.
+성적표가 없으면 404(GRADUATION404_1), 리포트를 판정할 수 없으면 404(GRADUATION404_2)를 반환한다. GRADUATION404_2는 `result.reason`으로 세부 사유를 구분한다. 성적표는 이미 저장된 상태다.
+
+* `REQUIREMENT_SET_MISSING`: 학과는 연결됐으나 학과·적용 입학년도·공학인증 조건의 활성 졸업 요건 세트가 없음
+* `DEPARTMENT_UNRESOLVED`: 성적표의 주전공 학과를 등록된 학과와 연결하지 못함
 
 operation::graduation-get-report-no-requirement-set[]
+
+operation::graduation-get-report-department-unresolved[]
 
 ==== 영역별 이수 현황 조회
 

@@ -13,6 +13,8 @@ import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.graduation.internal.application.exception.GraduationErrorCode;
+import com.donggree.graduation.internal.application.exception.ReportUnavailableReason;
+import com.donggree.graduation.internal.application.exception.ReportUnavailableResult;
 import com.donggree.graduation.internal.application.readmodel.AreaDetailReadModel;
 import com.donggree.graduation.internal.application.readmodel.AreaDetailReadModel.CourseItem;
 import com.donggree.transcript.CourseRecordView;
@@ -45,10 +47,12 @@ class GraduationQueryServiceTest extends GraduationQueryTestSupport {
                 .given(curriculumLookupService)
                 .findActiveRequirementSet(DEPARTMENT_ID, ADMISSION_YEAR, true);
 
-        assertThatThrownBy(() -> service.getReport(MEMBER_ID))
-                .isInstanceOf(GeneralException.class)
-                .satisfies(ex -> assertThat(((GeneralException) ex).getCode())
-                        .isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND));
+        assertThatThrownBy(() -> service.getReport(MEMBER_ID)).isInstanceOfSatisfying(GeneralException.class, error -> {
+            assertThat(error.getCode()).isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND);
+            // 학과는 연결됐으므로 학과 미식별이 아니라 요건 없음으로 구분한다.
+            assertThat(error.getResult())
+                    .isEqualTo(ReportUnavailableResult.of(ReportUnavailableReason.REQUIREMENT_SET_MISSING));
+        });
     }
 
     @ParameterizedTest
@@ -301,9 +305,11 @@ class GraduationQueryServiceTest extends GraduationQueryTestSupport {
         givenNoClassification();
         var transcript = transcriptLookupService.findByMemberId(MEMBER_ID).orElseThrow();
         clearInvocations(transcriptLookupService);
-        assertThatThrownBy(() -> service.preview(transcript))
-                .isInstanceOfSatisfying(GeneralException.class, error -> assertThat(error.getCode())
-                        .isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND));
+        assertThatThrownBy(() -> service.preview(transcript)).isInstanceOfSatisfying(GeneralException.class, error -> {
+            assertThat(error.getCode()).isEqualTo(GraduationErrorCode.REQUIREMENT_SET_NOT_FOUND);
+            assertThat(error.getResult())
+                    .isEqualTo(ReportUnavailableResult.of(ReportUnavailableReason.REQUIREMENT_SET_MISSING));
+        });
         verifyNoInteractions(transcriptLookupService);
     }
 
