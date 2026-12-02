@@ -79,6 +79,9 @@ services:
       SCHOOL_EMAIL_CODE_SECRET: ${SCHOOL_EMAIL_CODE_SECRET:-${JWT_SECRET}}
       SCHOOL_EMAIL_MAIL_WORKERS: ${SCHOOL_EMAIL_MAIL_WORKERS:-3}
       SCHOOL_EMAIL_MAIL_QUEUE_CAPACITY: ${SCHOOL_EMAIL_MAIL_QUEUE_CAPACITY:-36}
+      # 운영 알림 디스코드 웹훅. 비우면 알림을 보내지 않는다.
+      DISCORD_REPORT_WEBHOOK_URL: ${DISCORD_REPORT_WEBHOOK_URL:-}
+      DISCORD_STAFF_WEBHOOK_URL: ${DISCORD_STAFF_WEBHOOK_URL:-}
     ports:
       - "8080:8080"          # 로컬 API 직접 호출용. 운영에선 리버스 프록시(Caddy) 뒤에 둠.
     networks: [monitoring]

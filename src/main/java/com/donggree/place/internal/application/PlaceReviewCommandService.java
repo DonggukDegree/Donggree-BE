@@ -32,7 +32,7 @@ public class PlaceReviewCommandService {
     /** 동시에 두 번 작성해도 DB 부분 유일 인덱스(장소·작성자·미삭제)가 한 건만 남긴다. */
     @Transactional
     public Long write(Long memberId, Long placeId, WriteReviewCommand command) {
-        requireStudentVerified(memberId);
+        requireWriteAccess(memberId);
         requireVisiblePlace(placeId);
         if (reviewRepository.existsByPlaceIdAndAuthorIdAndDeletedAtIsNull(placeId, memberId)) {
             throw new GeneralException(PlaceErrorCode.DUPLICATE_REVIEW);
@@ -58,7 +58,7 @@ public class PlaceReviewCommandService {
     /** 숨겨진 리뷰는 고쳐서 다시 드러내지 못하게 막는다(삭제는 가능). */
     @Transactional
     public void edit(Long memberId, Long placeId, Long reviewId, WriteReviewCommand command) {
-        requireStudentVerified(memberId);
+        requireWriteAccess(memberId);
         requireVisiblePlace(placeId);
         PlaceReview review = ownReview(memberId, placeId, reviewId);
         if (!review.isVisible()) {
@@ -94,9 +94,7 @@ public class PlaceReviewCommandService {
         }
     }
 
-    private void requireStudentVerified(Long memberId) {
-        if (!userLookupService.isStudentVerified(memberId)) {
-            throw new GeneralException(PlaceErrorCode.VERIFICATION_REQUIRED);
-        }
+    private void requireWriteAccess(Long memberId) {
+        PlaceWriteAccessPolicy.require(userLookupService.findWriteAccess(memberId));
     }
 }

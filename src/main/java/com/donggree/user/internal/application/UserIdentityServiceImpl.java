@@ -22,8 +22,9 @@ public class UserIdentityServiceImpl implements UserIdentityService {
                 .findById(memberId)
                 .orElseThrow(() -> new GeneralException(UserErrorCode.MEMBER_NOT_FOUND));
 
-        if (member.getStudentId() == null) {
-            return;
+        // 교직원·외부인·온보딩 전 회원은 학번이 없어 본인 확인을 할 수 없으므로 업로드 자체를 막는다.
+        if (!member.isDonggukStudent() || member.getStudentId() == null) {
+            throw new GeneralException(UserErrorCode.DONGGUK_STUDENT_ONLY);
         }
         if (!pdfStudentId.equals(member.getStudentId()) || !pdfName.equals(member.getName())) {
             throw new GeneralException(UserErrorCode.PDF_OWNER_MISMATCH);
@@ -37,7 +38,8 @@ public class UserIdentityServiceImpl implements UserIdentityService {
             return;
         }
         memberRepository.findById(memberId).ifPresent(member -> {
-            if (member.getStudentId() != null
+            if (member.isDonggukStudent()
+                    && member.getStudentId() != null
                     && pdfStudentId.equals(member.getStudentId())
                     && pdfName.equals(member.getName())) {
                 member.verifyIdentity();

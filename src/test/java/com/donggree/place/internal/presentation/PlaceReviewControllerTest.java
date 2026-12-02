@@ -75,11 +75,11 @@ class PlaceReviewControllerTest extends RestDocsSupport {
     void 리뷰_목록을_커서로_조회한다() throws Exception {
         LocalDateTime at = LocalDateTime.of(2026, 11, 12, 18, 0);
         PlaceReviewReadModel other =
-                new PlaceReviewReadModel(31L, 5, "짜장면이 맛있고 양이 많아요.", at, at, "김아코", null, false, false);
+                new PlaceReviewReadModel(31L, 5, "짜장면이 맛있고 양이 많아요.", at, at, "김아코", null, true, false, false);
         PlaceReviewReadModel withdrawn =
-                new PlaceReviewReadModel(30L, 3, "점심시간엔 조금 기다려야 해요.", at, at, null, null, false, false);
+                new PlaceReviewReadModel(30L, 3, "점심시간엔 조금 기다려야 해요.", at, at, null, null, false, false, false);
         PlaceReviewReadModel mine =
-                new PlaceReviewReadModel(20L, 4, "탕수육이 바삭해요. 또 올게요.", at, at, "동그리", null, true, false);
+                new PlaceReviewReadModel(20L, 4, "탕수육이 바삭해요. 또 올게요.", at, at, "동그리", null, false, true, false);
         given(queryService.getReviews(MEMBER_ID, 1L, 40L))
                 .willReturn(new PlaceReviewPageReadModel(List.of(other, withdrawn), 30L, mine));
 
@@ -88,6 +88,8 @@ class PlaceReviewControllerTest extends RestDocsSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.nextCursor").value(30))
                 .andExpect(jsonPath("$.result.reviews[1].author.nickname").isEmpty())
+                .andExpect(jsonPath("$.result.reviews[0].author.staff").value(true))
+                .andExpect(jsonPath("$.result.reviews[1].author.staff").value(false))
                 .andExpect(jsonPath("$.result.myReview.mine").value(true))
                 .andDo(document(
                         "place-review-list",
@@ -107,6 +109,21 @@ class PlaceReviewControllerTest extends RestDocsSupport {
                                                 .description("요청 회원의 리뷰(숨겨졌어도 포함). 없으면 null"))
                                 .andWithPrefix("result.reviews[].", reviewFields())
                                 .andWithPrefix("result.myReview.", reviewFields())));
+    }
+
+    @Test
+    void 비로그인도_리뷰_목록을_조회하고_회원_ID_없이_서비스를_호출한다() throws Exception {
+        SecurityContextHolder.clearContext();
+        LocalDateTime at = LocalDateTime.of(2026, 11, 12, 18, 0);
+        PlaceReviewReadModel other =
+                new PlaceReviewReadModel(31L, 5, "짜장면이 맛있고 양이 많아요.", at, at, "김아코", null, false, false, false);
+        given(queryService.getReviews(null, 1L, null))
+                .willReturn(new PlaceReviewPageReadModel(List.of(other), null, null));
+
+        mockMvc.perform(RestDocumentationRequestBuilders.get("/api/places/{placeId}/reviews", 1L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.reviews[0].mine").value(false))
+                .andExpect(jsonPath("$.result.myReview").isEmpty());
     }
 
     @Test
@@ -208,6 +225,7 @@ class PlaceReviewControllerTest extends RestDocsSupport {
             fieldWithPath("updatedAt").description("마지막 수정 시각"),
             fieldWithPath("author.nickname").optional().description("작성자 닉네임. 탈퇴 등으로 없으면 null(\"탈퇴한 회원\")"),
             fieldWithPath("author.profileUrl").optional().description("작성자 프로필 사진. 없으면 null(기본 아바타)"),
+            fieldWithPath("author.staff").description("작성자가 승인된 교직원인지(교직원 배지). 탈퇴한 작성자는 false"),
             fieldWithPath("mine").description("요청 회원의 리뷰인지"),
             fieldWithPath("hidden").description("신고·관리자로 숨겨졌는지. 목록에서는 자리를 지키고 별점·본문이 null")
         };

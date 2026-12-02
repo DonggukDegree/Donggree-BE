@@ -12,6 +12,9 @@ public interface PlaceRepository extends JpaRepository<Place, Long> {
 
     Optional<Place> findByIdAndStatus(Long id, PlaceStatus status);
 
+    /** 회원이 등록한 장소 수. 숨긴 장소도 센다(관리자 회원 상세용). */
+    long countByCreatedBy(Long memberId);
+
     /** 중복 검사 후보를 사각 범위로 좁혀 조회한다. 정확한 반경 판정은 도메인에서 한다. */
     List<Place> findByStatusAndLatitudeBetweenAndLongitudeBetween(
             PlaceStatus status, double minLatitude, double maxLatitude, double minLongitude, double maxLongitude);

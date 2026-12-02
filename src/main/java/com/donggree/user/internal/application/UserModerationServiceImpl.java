@@ -71,12 +71,14 @@ public class UserModerationServiceImpl implements UserModerationService, MemberA
 
     @Override
     @Transactional(readOnly = true)
-    public MemberSearchPage searchMembers(String keyword, boolean suspendedOnly, int page, int size) {
+    public MemberSearchPage searchMembers(
+            String keyword, boolean suspendedOnly, boolean staffPendingOnly, int page, int size) {
         String normalized = keyword == null || keyword.isBlank() ? null : keyword.strip();
         var result = memberRepository.search(
                 normalized,
                 suspendedOnly,
                 LocalDateTime.now(),
+                staffPendingOnly,
                 PageRequest.of(Math.max(page, 0), size, Sort.by(Sort.Direction.DESC, "id")));
         return new MemberSearchPage(
                 result.getContent().stream()
@@ -114,6 +116,18 @@ public class UserModerationServiceImpl implements UserModerationService, MemberA
                 .ifPresent(previous -> previous.lift(command.adminId(), now));
         member.suspendUntil(suspension.getEndsAt());
         return toRecord(suspensionRepository.save(suspension));
+    }
+
+    @Override
+    @Transactional
+    public void approveStaff(Long memberId) {
+        Member member = memberRepository
+                .findByIdForUpdate(memberId)
+                .orElseThrow(() -> new GeneralException(UserErrorCode.MEMBER_NOT_FOUND));
+        if (!member.isStaffApprovalPending()) {
+            throw new GeneralException(UserErrorCode.NOT_PENDING_STAFF);
+        }
+        member.approveStaff(LocalDateTime.now());
     }
 
     @Override
@@ -159,8 +173,10 @@ public class UserModerationServiceImpl implements UserModerationService, MemberA
                 member.getName(),
                 member.getStudentId(),
                 member.getRole().name(),
+                member.isApprovedStaff(),
                 member.getCreatedAt(),
-                member.getSuspendedUntil());
+                member.getSuspendedUntil(),
+                member.isSchoolEmailVerified());
     }
 
     private static MemberSuspensionRecord toRecord(MemberSuspension suspension) {

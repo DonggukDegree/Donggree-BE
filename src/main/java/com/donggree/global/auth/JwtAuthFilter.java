@@ -35,6 +35,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
+    private static final String LEGACY_ADMIN_ROLE = "ADMIN";
+
     private final JwtTokenProvider jwtTokenProvider;
     private final MemberAccessGuard accessGuard; // 없으면(일부 테스트) 정지 확인을 건너뛴다
     private final ObjectMapper objectMapper;
@@ -66,20 +68,36 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
         }
         parsed.ifPresent(claims -> {
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(claims.memberId(), null, toAuthorities(claims.role()));
-            // 고유 회원번호 대신 제한된 역할 분류만 운영 지표에 사용한다.
-            request.setAttribute(
-                    OperationMetricsContext.ACTOR,
-                    "ADMIN".equals(claims.role()) || "SUPER_ADMIN".equals(claims.role())
-                            ? "admin"
-                            : "STUDENT".equals(claims.role()) ? "student" : "unknown");
+            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                    claims.memberId(), null, toAuthorities(normalizeRole(claims.role())));
+            request.setAttribute(OperationMetricsContext.ACTOR, actor(normalizeRole(claims.role())));
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
         });
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * 배포 전에 발급된 토큰의 role 클레임 "ADMIN"은 이름이 바뀐 SUPER_ADMIN으로 취급한다(과도기 호환).
+     */
+    static String normalizeRole(String role) {
+        return LEGACY_ADMIN_ROLE.equals(role) ? "SUPER_ADMIN" : role;
+    }
+
+    /** 운영 지표에는 고유 회원번호 대신 제한된 역할 분류만 쓴다. */
+    private static String actor(String role) {
+        if (role == null) {
+            return "unknown";
+        }
+        return switch (role) {
+            case "SUPER_ADMIN" -> "admin";
+            case "STUDENT" -> "student";
+            case "STAFF" -> "staff";
+            case "EXTERNAL" -> "external";
+            default -> "unknown";
+        };
     }
 
     /**

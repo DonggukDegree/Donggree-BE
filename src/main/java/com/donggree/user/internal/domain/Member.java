@@ -1,6 +1,7 @@
 package com.donggree.user.internal.domain;
 
 import com.donggree.global.entity.BaseEntity;
+import com.donggree.user.internal.domain.enums.MemberType;
 import com.donggree.user.internal.domain.enums.Role;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -71,6 +72,14 @@ public class Member extends BaseEntity {
     @Column(name = "suspended_until")
     private LocalDateTime suspendedUntil;
 
+    /** 온보딩 완료 시각. 교직원·외부인은 학번이 없어 이 값으로만 온보딩 완료를 판단한다. */
+    @Column(name = "onboarded_at")
+    private LocalDateTime onboardedAt;
+
+    /** 교직원 승인 시각. 승인 전(null)인 교직원은 외부인과 같은 권한이다. */
+    @Column(name = "staff_approved_at")
+    private LocalDateTime staffApprovedAt;
+
     private Member(String oauthId, String email) {
         this.oauthId = requireText(oauthId, "oauthId", 255);
         this.email = requireText(email, "email", 50);
@@ -83,45 +92,107 @@ public class Member extends BaseEntity {
     }
 
     /**
-     * 온보딩을 완료하고 학번과 이름을 설정한다. 닉네임은 이름과 동일한 값으로 초기화한다.
-     * 이미 온보딩이 완료된 상태라면 {@link IllegalStateException}을 던진다.
+     * 온보딩을 완료하고 회원 유형·학번·이름을 설정한다. 닉네임은 이름과 동일한 값으로 초기화한다.
+     * 동국대 학생만 학번을 저장하고, 교직원·외부인은 보낸 학번을 무시한다. 교직원은 승인 대기로 시작한다.
+     * SUPER_ADMIN은 역할을 유지하고 학생으로만 온보딩한다.
+     *
+     * @throws IllegalStateException    이미 온보딩을 마쳤거나 SUPER_ADMIN이 학생 외 유형을 고른 경우
+     * @throws IllegalArgumentException 학번(학생)·이름이 비었거나 길이를 넘는 경우
      */
-    public void completeOnboarding(String studentId, String name) {
+    public void completeOnboarding(MemberType type, String studentId, String name, LocalDateTime now) {
         if (hasCompletedOnboarding()) {
             throw new IllegalStateException("이미 온보딩이 완료된 회원입니다.");
         }
-        String validatedStudentId = requireText(studentId, "studentId", 10);
+        java.util.Objects.requireNonNull(type, "type");
+        if (role == Role.SUPER_ADMIN && type != MemberType.STUDENT) {
+            throw new IllegalStateException("관리자는 학생으로만 온보딩할 수 있습니다.");
+        }
+        Role nextRole = role == Role.SUPER_ADMIN ? Role.SUPER_ADMIN : type.toRole();
+        String validatedStudentId = nextRole.isDonggukStudent() ? requireText(studentId, "studentId", 10) : null;
         String validatedName = requireText(name, "name", 5);
+        this.role = nextRole;
         this.studentId = validatedStudentId;
         this.name = validatedName;
         this.nickname = this.name;
+        this.staffApprovedAt = null;
+        this.onboardedAt = java.util.Objects.requireNonNull(now);
     }
 
     public boolean hasCompletedOnboarding() {
-        return studentId != null;
+        return onboardedAt != null;
     }
 
     /**
-     * 프로필 정보를 수정한다.
-     * 온보딩 미완료 상태이면 {@link IllegalStateException}을 던진다.
-     * 본인 인증이 완료된 상태에서 학번 또는 이름을 변경하려 하면 {@link IllegalStateException}을 던진다.
+     * 요청 유형으로 바꾸는지 판단한다. null이거나 지금과 같은 유형(SUPER_ADMIN은 학생)이면 바꾸지 않는다.
      */
-    public void updateProfile(String studentId, String name, String nickname) {
+    public boolean isMemberTypeChange(MemberType requested) {
+        if (requested == null) {
+            return false;
+        }
+        Role current = role == Role.SUPER_ADMIN ? Role.STUDENT : role;
+        return current != requested.toRole();
+    }
+
+    /** 외부인만 학생 또는 교직원(승인 대기)으로 유형을 바꿀 수 있다. 학생·교직원은 그 유형으로 고정이다. */
+    public boolean canChangeMemberTypeTo(MemberType requested) {
+        return !isMemberTypeChange(requested) || (role == Role.EXTERNAL && requested != MemberType.EXTERNAL);
+    }
+
+    /**
+     * 프로필 정보와 회원 유형을 수정한다. 유형이 바뀌면 바뀐 유형 기준으로 학번을 다룬다.
+     * 동국대 학생(SUPER_ADMIN 포함)은 학번이 필수이고, 교직원·외부인은 학번을 저장하지 않는다.
+     *
+     * @param requestedType 바꿀 유형. null이면 유지
+     * @throws IllegalStateException    온보딩 미완료, 허용되지 않는 유형 변경, 본인 인증 후 학번·이름 변경 시
+     * @throws IllegalArgumentException 학번(학생)·이름·닉네임이 비었거나 길이를 넘는 경우
+     */
+    public void updateProfile(MemberType requestedType, String studentId, String name, String nickname) {
         if (!hasCompletedOnboarding()) {
             throw new IllegalStateException("온보딩을 먼저 완료해야 합니다.");
         }
-
-        String validatedStudentId = requireText(studentId, "studentId", 10);
+        if (!canChangeMemberTypeTo(requestedType)) {
+            throw new IllegalStateException("회원 유형을 변경할 수 없습니다.");
+        }
+        Role nextRole = isMemberTypeChange(requestedType) ? requestedType.toRole() : role;
+        String validatedStudentId = nextRole.isDonggukStudent() ? requireText(studentId, "studentId", 10) : null;
         String validatedName = requireText(name, "name", 5);
         String validatedNickname = requireText(nickname, "nickname", 8);
 
-        if (identityVerified && (!this.studentId.equals(validatedStudentId) || !this.name.equals(validatedName))) {
+        if (identityVerified
+                && (!java.util.Objects.equals(this.studentId, validatedStudentId)
+                        || !java.util.Objects.equals(this.name, validatedName))) {
             throw new IllegalStateException("본인 인증 완료 후에는 학번과 이름을 변경할 수 없습니다.");
         }
 
+        if (nextRole != role) {
+            this.role = nextRole;
+            this.staffApprovedAt = null;
+        }
         this.studentId = validatedStudentId;
         this.name = validatedName;
         this.nickname = validatedNickname;
+    }
+
+    /** 승인 대기 중인 교직원을 승인한다. 교직원이 아니거나 이미 승인했으면 {@link IllegalStateException}. */
+    public void approveStaff(LocalDateTime approvedAt) {
+        if (!isStaffApprovalPending()) {
+            throw new IllegalStateException("승인 대기 중인 교직원이 아닙니다.");
+        }
+        this.staffApprovedAt = java.util.Objects.requireNonNull(approvedAt);
+    }
+
+    /** 온보딩을 마친 동국대 학생(SUPER_ADMIN 포함)인지. 학생 전용 기능의 허용 기준이다. */
+    public boolean isDonggukStudent() {
+        return hasCompletedOnboarding() && role.isDonggukStudent();
+    }
+
+    /** 관리자 승인을 받은 교직원인지. 교직원 배지·동글맵 쓰기 기준이다. */
+    public boolean isApprovedStaff() {
+        return role == Role.STAFF && staffApprovedAt != null;
+    }
+
+    public boolean isStaffApprovalPending() {
+        return role == Role.STAFF && staffApprovedAt == null;
     }
 
     /**
@@ -157,6 +228,7 @@ public class Member extends BaseEntity {
      * 회원 탈퇴를 처리한다.
      * deletedAt을 현재 시각으로 기록하고, refreshToken과 studentId를 초기화한다.
      * studentId를 null로 초기화하여 unique 제약 충돌을 방지한다.
+     * 회원 유형·온보딩·교직원 승인도 초기화한다. 관리자 지정(SUPER_ADMIN)은 회원 유형이 아니므로 유지한다.
      * 이미 탈퇴한 회원이면 {@link IllegalStateException}을 던진다.
      */
     public void withdraw() {
@@ -168,6 +240,7 @@ public class Member extends BaseEntity {
         this.studentId = null;
         this.schoolEmail = null;
         this.schoolEmailVerifiedAt = null;
+        resetMemberType();
     }
 
     /**
@@ -187,6 +260,15 @@ public class Member extends BaseEntity {
         this.identityVerified = false;
         this.schoolEmail = null;
         this.schoolEmailVerifiedAt = null;
+        resetMemberType();
+    }
+
+    private void resetMemberType() {
+        if (role != Role.SUPER_ADMIN) {
+            this.role = Role.STUDENT;
+        }
+        this.onboardedAt = null;
+        this.staffApprovedAt = null;
     }
 
     /** 지금 정지 중인지. 종료 시각이 지나면 별도 처리 없이 다시 이용할 수 있다. */

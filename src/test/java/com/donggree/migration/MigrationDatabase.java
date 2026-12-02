@@ -121,6 +121,7 @@ abstract class MigrationDatabase {
                     scalar("SELECT coalesce(jsonb_agg("
                             + (table.equals("member")
                                     ? "to_jsonb(t) - 'school_email' - 'school_email_verified_at' - 'suspended_until'"
+                                            + " - 'onboarded_at' - 'staff_approved_at'"
                                     : "to_jsonb(t)")
                             + " ORDER BY to_jsonb(t)::text), '[]'::jsonb)::text FROM public." + table + " t"));
         }

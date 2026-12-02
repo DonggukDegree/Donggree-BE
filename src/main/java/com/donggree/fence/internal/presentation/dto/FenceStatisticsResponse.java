@@ -9,16 +9,17 @@ import java.util.List;
  */
 public record FenceStatisticsResponse(
         int currentStreak, int totalSolved, List<SizeRecord> records, boolean solvedToday) {
-    public record SizeRecord(int size, Integer bestSeconds) {}
+    /** @param topPercent 같은 크기 기록 보유 회원 중 상위 퍼센트(1~100), 기록이 없거나 보유자가 적으면 null */
+    public record SizeRecord(int size, Integer bestSeconds, Integer topPercent) {}
 
     public static FenceStatisticsResponse from(FenceStatisticsReadModel model) {
         return new FenceStatisticsResponse(
                 model.currentStreak(),
                 model.totalSolved(),
                 List.of(
-                        new SizeRecord(5, model.bestSeconds5()),
-                        new SizeRecord(7, model.bestSeconds7()),
-                        new SizeRecord(10, model.bestSeconds10())),
+                        new SizeRecord(5, model.bestSeconds5(), model.topPercent5()),
+                        new SizeRecord(7, model.bestSeconds7(), model.topPercent7()),
+                        new SizeRecord(10, model.bestSeconds10(), model.topPercent10())),
                 model.solvedToday());
     }
 }

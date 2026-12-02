@@ -10,12 +10,13 @@ public record PointHistoryPageResponse(List<History> histories, Long nextCursor)
 
     public static PointHistoryPageResponse from(PointHistoryPageReadModel page) {
         return new PointHistoryPageResponse(
-                page.histories().stream()
-                        .map(item -> new History(
-                                item.historyId(), item.reason(), item.amount(), item.revoked(), item.createdAt()))
-                        .toList(),
-                page.nextCursor());
+                page.histories().stream().map(History::from).toList(), page.nextCursor());
     }
 
-    public record History(Long historyId, PointReason reason, int amount, boolean revoked, LocalDateTime createdAt) {}
+    public record History(Long historyId, PointReason reason, int amount, boolean revoked, LocalDateTime createdAt) {
+
+        public static History from(PointHistoryPageReadModel.Item item) {
+            return new History(item.historyId(), item.reason(), item.amount(), item.revoked(), item.createdAt());
+        }
+    }
 }
