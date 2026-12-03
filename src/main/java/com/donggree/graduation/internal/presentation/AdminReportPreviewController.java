@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 관리자 전용 미리보기. 파싱과 판정 모듈의 공개 인터페이스를 조합하며 저장 경로는 호출하지 않는다. */
+/** 관리자·승인된 교직원용 미리보기. 파싱과 판정 모듈의 공개 인터페이스를 조합하며 저장 경로는 호출하지 않는다. */
 @RestController
 @RequestMapping("/api/admin/reports/preview")
 @RequiredArgsConstructor
@@ -31,6 +31,7 @@ public class AdminReportPreviewController {
     private final TranscriptPreviewService transcriptPreviewService;
     private final GraduationQueryService graduationQueryService;
 
+    @PreAuthorize("@adminAccess.allowsStaff(authentication)")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "PDF 리포트 미리보기", description = "본인확인·DB 저장 없이 사용자와 같은 졸업 판정 요약과 전체 영역 상세 반환")
     public ResponseEntity<ApiResponse<AdminReportPreviewResponse>> preview(

@@ -2,6 +2,7 @@ package com.donggree.global.config;
 
 import com.donggree.global.apiPayload.ApiResponse;
 import com.donggree.global.apiPayload.code.GeneralErrorCode;
+import com.donggree.global.auth.AdminAccess;
 import com.donggree.global.auth.JwtAuthFilter;
 import com.donggree.global.auth.JwtTokenProvider;
 import com.donggree.global.auth.MemberAccessGuard;
@@ -20,6 +21,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -28,6 +31,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -66,6 +70,18 @@ public class SecurityConfig {
         "/actuator/prometheus"
     };
 
+    // 승인된 교직원이 조회할 수 있는 관리자 API. 과목 관리·졸업 요건 관리 화면의 목록·선택지 조회만 연다(저장은 전체 관리자만).
+    private static final String[] STAFF_READABLE_ADMIN_URIS = {
+        "/api/admin/course-classifications",
+        "/api/admin/area-types",
+        "/api/admin/colleges",
+        "/api/admin/departments",
+        "/api/admin/rule-types",
+        "/api/admin/graduation-rules",
+        "/api/admin/requirement-sets",
+        "/api/admin/requirement-sets/*"
+    };
+
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -75,7 +91,8 @@ public class SecurityConfig {
             AuthenticationFailureHandler oAuthFailureHandler,
             ObjectMapper objectMapper,
             Environment env,
-            ObjectProvider<MemberAccessGuard> accessGuard)
+            ObjectProvider<MemberAccessGuard> accessGuard,
+            AdminAccess adminAccess)
             throws Exception {
         // 정지 회원은 기존 로그인 토큰으로도 요청하지 못하게 필터에서 바로 막는다.
         JwtAuthFilter jwtAuthFilter = new JwtAuthFilter(jwtTokenProvider, accessGuard.getIfAvailable(), objectMapper);
@@ -102,6 +119,11 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.GET, "/api/faqs").permitAll();
                     // 동아리 사진은 <img>로 불러오므로 읽기만 공개한다(추측할 수 없는 저장 이름, 업로드는 로그인 필요).
                     auth.requestMatchers(HttpMethod.GET, "/api/clubs/images/*").permitAll();
+                    // 동아리 목록·배너·상세(동아리별 검색 주소)와 동아리 사이트맵은 비로그인에게도 공개한다.
+                    // 상세 패턴(/api/clubs/*)이 내 찜 목록까지 열지 않도록 찜 목록을 먼저 인증 대상으로 둔다. 찜·요청·쓰기는 로그인 필요.
+                    auth.requestMatchers(HttpMethod.GET, "/api/clubs/favorites").authenticated();
+                    auth.requestMatchers(HttpMethod.GET, "/api/clubs", "/api/clubs/*", "/api/sitemap/clubs.xml")
+                            .permitAll();
                     // 동글맵 열람(목록·상세·리뷰 목록)과 장소 사이트맵은 비로그인에게도 공개한다.
                     // 상세 패턴(/api/places/*)이 중복 확인까지 열지 않도록 중복 확인을 먼저 인증 대상으로 둔다. 쓰기는 모두 인증 필요.
                     auth.requestMatchers(HttpMethod.GET, "/api/places/duplicates")
@@ -116,6 +138,17 @@ public class SecurityConfig {
                     // 울타리치기 판 발급·힌트는 비회원도 플레이할 수 있게 공개한다. 완성 기록·통계는 인증이 필요하다.
                     auth.requestMatchers(HttpMethod.POST, "/api/games/fence/puzzles", "/api/games/fence/hints")
                             .permitAll();
+                    // 승인된 교직원은 관리자 화면 중 과목·졸업 요건 조회, FAQ 작성·수정, PDF 리포트 테스트만 쓴다.
+                    // FAQ 삭제·신고·회원·장소·동아리 관리와 과목·졸업 요건 저장은 아래 규칙대로 전체 관리자만 쓴다.
+                    // 승인 여부는 DB로 확인하며, 컨트롤러의 @PreAuthorize("@adminAccess.allowsStaff(authentication)")로 2차 방어한다.
+                    AuthorizationManager<RequestAuthorizationContext> adminOrApprovedStaff =
+                            (authentication, context) ->
+                                    new AuthorizationDecision(adminAccess.allowsStaff(authentication.get()));
+                    auth.requestMatchers(HttpMethod.GET, STAFF_READABLE_ADMIN_URIS)
+                            .access(adminOrApprovedStaff);
+                    auth.requestMatchers(HttpMethod.POST, "/api/admin/faqs", "/api/admin/reports/preview")
+                            .access(adminOrApprovedStaff);
+                    auth.requestMatchers(HttpMethod.PUT, "/api/admin/faqs/*").access(adminOrApprovedStaff);
                     // 관리자 영역은 경로 단위로 1차 방어한다. (SUPER_ADMIN 전용 엔드포인트는 컨트롤러의 @PreAuthorize로 2차 방어)
                     // RoleHierarchy에 의해 SUPER_ADMIN은 ADMIN 권한을 포함한다.
                     auth.requestMatchers("/api/admin/**").hasRole("ADMIN");
@@ -148,6 +181,12 @@ public class SecurityConfig {
      * 기존 {@code hasRole('ADMIN')} 검사가 그대로 동작하도록 계층에 남긴다. STAFF·EXTERNAL은 관리자 권한이 없다.
      * 이 빈은 메서드 시큐리티(@PreAuthorize)와 HTTP 경로 인가 모두에 자동 적용된다.
      */
+    /** 관리자 화면 중 승인된 교직원에게 연 기능의 접근 판정. @PreAuthorize에서 {@code @adminAccess}로 부른다. */
+    @Bean
+    public AdminAccess adminAccess(RoleHierarchy roleHierarchy, ObjectProvider<MemberAccessGuard> accessGuard) {
+        return new AdminAccess(roleHierarchy, accessGuard);
+    }
+
     @Bean
     public RoleHierarchy roleHierarchy() {
         return RoleHierarchyImpl.withDefaultRolePrefix()

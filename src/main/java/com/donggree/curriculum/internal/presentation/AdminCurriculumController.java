@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 관리자 대시보드의 커리큘럼(과목 분류·이수 영역) 관리 API.
  * 경로(/api/admin/**)는 SecurityConfig에서 ADMIN 이상으로 1차 방어하고, 메서드 단위 @PreAuthorize로 2차 방어한다.
+ * 조회는 승인된 교직원도 쓸 수 있고(@adminAccess), 저장은 전체 관리자만 쓴다.
  */
 @RestController
 @RequestMapping("/api/admin")
@@ -34,6 +35,7 @@ public class AdminCurriculumController implements AdminCurriculumApi {
     private final CourseClassificationCommandService courseClassificationCommandService;
 
     @Override
+    @PreAuthorize("@adminAccess.allowsStaff(authentication)")
     @GetMapping("/course-classifications")
     public ApiResponse<List<CourseClassificationResponse>> getCourseClassifications(
             @RequestParam(required = false) List<Long> areaTypeIds,
@@ -55,6 +57,7 @@ public class AdminCurriculumController implements AdminCurriculumApi {
     }
 
     @Override
+    @PreAuthorize("@adminAccess.allowsStaff(authentication)")
     @GetMapping("/area-types")
     public ApiResponse<List<AreaTypeResponse>> getAreaTypes() {
         return ApiResponse.onSuccess(

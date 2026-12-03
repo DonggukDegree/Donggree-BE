@@ -59,6 +59,16 @@ public class UserModerationServiceImpl implements UserModerationService, MemberA
 
     @Override
     @Transactional(readOnly = true)
+    public boolean isApprovedStaff(Long memberId) {
+        return memberId != null
+                && memberRepository
+                        .findById(memberId)
+                        .map(Member::isApprovedStaff)
+                        .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, MemberAdminProfile> findAdminProfiles(Collection<Long> memberIds) {
         List<Long> ids = memberIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
