@@ -4,6 +4,7 @@ import com.donggree.club.internal.application.exception.ClubErrorCode;
 import com.donggree.club.internal.application.readmodel.ClubDetailReadModel;
 import com.donggree.club.internal.application.readmodel.ClubPageReadModel;
 import com.donggree.club.internal.application.readmodel.ClubRecruitmentReadModel;
+import com.donggree.club.internal.application.readmodel.ClubSitemapEntryReadModel;
 import com.donggree.club.internal.domain.Club;
 import com.donggree.club.internal.domain.ClubEditorRepository;
 import com.donggree.club.internal.domain.ClubImage;
@@ -15,10 +16,11 @@ import com.donggree.global.apiPayload.exception.GeneralException;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 동아리 쇼핑 조회(Query) 응용 서비스. 로그인 회원 누구나 조회한다. */
+/** 동아리 쇼핑 조회(Query) 응용 서비스. 목록·상세는 비로그인도 조회한다(상세의 운영진 정보는 로그인 회원에게만). */
 @Service
 @RequiredArgsConstructor
 public class ClubQueryService {
@@ -37,6 +39,14 @@ public class ClubQueryService {
         return ClubCatalog.page(clubQueries.findListRows(), search, decode(cursor), clock.now());
     }
 
+    /** 검색 엔진용 사이트맵에 실을 동아리(목록에 보이는 모든 동아리) ID와 정보 갱신 시각. */
+    @Transactional(readOnly = true)
+    public List<ClubSitemapEntryReadModel> getSitemapEntries() {
+        return clubRepository.findAll(Sort.by("id")).stream()
+                .map(club -> new ClubSitemapEntryReadModel(club.getId(), club.getInfoUpdatedAt()))
+                .toList();
+    }
+
     private static ClubCursor decode(String cursor) {
         if (cursor == null || cursor.isBlank()) return null;
         try {
@@ -46,7 +56,10 @@ public class ClubQueryService {
         }
     }
 
-    /** 요청 회원이 이 동아리의 직접 수정 권한이 있으면 canEditDirectly가 true다. */
+    /**
+     * 요청 회원이 이 동아리의 직접 수정 권한이 있으면 canEditDirectly가 true다.
+     * 비로그인(memberId null)이면 운영진 이름·학과는 빈 목록으로 가린다(검색 노출 주소라 개인정보를 공개하지 않음).
+     */
     @Transactional(readOnly = true)
     public ClubDetailReadModel getClub(Long memberId, Long clubId) {
         Club club =
@@ -84,7 +97,7 @@ public class ClubQueryService {
                         .findFirst()
                         .orElse(null),
                 selection.previous(),
-                club.getOfficers(),
+                memberId == null ? List.of() : club.getOfficers(),
                 club.getLinks(),
                 editorRepository.canEdit(clubId, memberId),
                 club.firstRegistrationRewardAvailable(),

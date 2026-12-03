@@ -37,7 +37,7 @@ public class UserLookupServiceImpl implements UserLookupService {
     public boolean isStudentVerified(Long memberId) {
         return memberRepository
                 .findById(memberId)
-                .map(Member::isStudentVerified)
+                .map(member -> member.isDonggukStudent() && member.isStudentVerified())
                 .orElse(false);
     }
 

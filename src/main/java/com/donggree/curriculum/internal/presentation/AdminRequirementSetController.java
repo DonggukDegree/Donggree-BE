@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 관리자 대시보드의 졸업 요건 세트(requirement_set) 관리 API.
  * 경로(/api/admin/**)는 SecurityConfig에서 ADMIN 이상으로 1차 방어하고, 메서드 단위 @PreAuthorize로 2차 방어한다.
+ * 조회는 승인된 교직원도 쓸 수 있고(@adminAccess), 저장은 전체 관리자만 쓴다.
  */
 @RestController
 @RequestMapping("/api/admin/requirement-sets")
@@ -36,6 +37,7 @@ public class AdminRequirementSetController implements AdminRequirementSetApi {
     private final RequirementSetCommandService requirementSetCommandService;
 
     @Override
+    @PreAuthorize("@adminAccess.allowsStaff(authentication)")
     @GetMapping
     public ApiResponse<List<RequirementSetSummaryResponse>> getRequirementSets(
             @RequestParam(required = false) Long departmentId,
@@ -49,6 +51,7 @@ public class AdminRequirementSetController implements AdminRequirementSetApi {
     }
 
     @Override
+    @PreAuthorize("@adminAccess.allowsStaff(authentication)")
     @GetMapping("/{id}")
     public ApiResponse<RequirementSetResponse> getRequirementSet(@PathVariable Long id) {
         return ApiResponse.onSuccess(
