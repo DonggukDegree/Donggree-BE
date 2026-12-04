@@ -1,0 +1,43 @@
+{{/*
+  동그리 경보 디스코드 메시지(Grafana 알림 템플릿). generate_grafana.py 가 프로비저닝 파일에 넣는다.
+  제목은 임베드 제목(256자), 본문은 메시지(2000자)로 들어간다. 시각은 한국시간으로 표시한다.
+  라벨 중 규칙 공통값(alertname·severity·service·grafana_folder·application·job·instance)은 본문에서 뺀다.
+*/}}
+
+{{ define "donggree.severity.icon" }}{{ if eq . "critical" }}🔴{{ else if eq . "warning" }}🟠{{ else }}⚪{{ end }}{{ end }}
+
+{{ define "donggree.discord.title" -}}
+{{ if eq .Status "firing" -}}
+{{ template "donggree.severity.icon" .CommonLabels.severity }} [동그리] {{ if .CommonAnnotations.summary }}{{ .CommonAnnotations.summary }}{{ else }}{{ .CommonLabels.alertname }} {{ len .Alerts.Firing }}건{{ end }}
+{{- else -}}
+✅ [동그리 해결] {{ if .CommonAnnotations.summary }}{{ .CommonAnnotations.summary }}{{ else }}{{ .CommonLabels.alertname }}{{ end }}
+{{- end }}
+{{- end }}
+
+{{ define "donggree.alert.labels" -}}
+{{ range (.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")).SortedPairs }}`{{ .Name }}={{ .Value }}` {{ end }}
+{{- end }}
+
+{{ define "donggree.discord.message" -}}
+{{ if .Alerts.Firing -}}
+{{ range $i, $a := .Alerts.Firing }}{{ if lt $i 5 -}}
+**{{ $a.Annotations.summary }}**
+{{ if $a.Annotations.description }}{{ $a.Annotations.description }}
+{{ end -}}
+{{ if len ($a.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")) }}대상: {{ template "donggree.alert.labels" $a }}
+{{ end -}}
+시작: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04" }} · 등급: {{ $a.Labels.severity }}
+
+{{ end }}{{ end -}}
+{{ if gt (len .Alerts.Firing) 5 }}…총 {{ len .Alerts.Firing }}건 중 5건만 표시. Grafana Alerting 화면에서 전체를 확인하세요.
+{{ end -}}
+{{ end -}}
+{{ if .Alerts.Resolved -}}
+{{ if .Alerts.Firing }}──────────
+{{ end -}}
+{{ range $i, $a := .Alerts.Resolved }}{{ if lt $i 5 -}}
+✅ {{ $a.Annotations.summary }}{{ if len ($a.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")) }} · {{ template "donggree.alert.labels" $a }}{{ end }}
+지속: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04" }} ~ {{ ($a.EndsAt | tz "Asia/Seoul").Format "15:04" }} ({{ ($a.EndsAt.Sub $a.StartsAt).Round 1000000000 }})
+{{ end }}{{ end -}}
+{{ end -}}
+{{- end }}

@@ -57,8 +57,10 @@ jobs:
 
       - name: Validate Monitoring Rules
         run: |
-          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" prom/prometheus:v3.1.0 check rules /etc/prometheus/alerts.yml
-          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" prom/prometheus:v3.1.0 test rules /etc/prometheus/alerts.test.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" prom/prometheus:v2.55.1 check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/alerting:/w:ro" prom/prometheus:v2.55.1 check rules /w/rules.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/alerting:/w:ro" prom/prometheus:v2.55.1 test rules /w/rules.test.yml
+          docker run --rm -v "$PWD:/w:ro" -w /w python:3.12-alpine sh -c "pip install -q --disable-pip-version-check --root-user-action=ignore pyyaml==6.0.2 && python monitoring/alerting/generate_grafana.py --check"
           docker run --rm -v "$PWD/monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro" grafana/loki:3.3.2 -config.file=/etc/loki/local-config.yaml -verify-config=true
 
       - name: Publish Test Report

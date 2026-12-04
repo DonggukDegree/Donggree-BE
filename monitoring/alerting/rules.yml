@@ -1,0 +1,303 @@
+# 동그리 경보 규칙 원본(Prometheus 규칙 문법).
+#
+# 판정과 전송은 Grafana 자체 알림이 한다. 이 파일을 generate_grafana.py 가 Grafana 프로비저닝 파일
+# (grafana/provisioning/alerting/donggree-alerting.yaml)로 변환하고, 운영(홈서버 공용 Grafana)과 로컬이
+# 같은 파일을 읽는다. Prometheus 는 이 파일을 읽지 않는다(공용 Prometheus·Alertmanager 무수정).
+# 여기를 고치면 생성 파일을 다시 만들고 rules.test.yml 도 함께 고친다(CI 가 둘 다 검사).
+#
+#   python3 monitoring/alerting/generate_grafana.py           # 생성
+#   promtool test rules monitoring/alerting/rules.test.yml   # 판정식 단위 테스트
+#
+# 작성 규칙
+#   - expr 가 임계 판정까지 한다(비교 연산으로 걸러진 시계열만 남긴다). Grafana 에서는 남은 시계열이 곧 발생이다.
+#     그래서 expr 결과에는 음수가 없어야 한다(비율·횟수·0/1 값만).
+#   - 홈서버 Prometheus 는 여러 서비스가 함께 쓴다. 모든 지표에 job="donggree-backend" 또는
+#     application="donggree" 를 붙여 동그리 대상만 고른다. 빠뜨리면 다른 서비스 장애가 동그리 채널로 온다.
+#   - "사람이 지금 움직여야 하는 것"만 경보로 만든다. 봐두면 좋은 값은 대시보드에 둔다.
+#   - summary 는 디스코드 제목, description 은 "어디부터 볼지"다. 새벽에 휴대폰으로 읽어도 바로 움직일 수 있게 쓴다.
+#   - 트래픽이 적은 서비스라 비율 경보에는 최소 건수 조건을 붙인다.
+#   - critical 은 사용자가 지금 못 쓰는 상태(1시간마다 재알림), warning 은 오늘 안에 손볼 상태(6시간마다)다.
+#   - 결과가 비면(해당 시계열 없음) 정상으로 본다. 예외적으로 Watchdog 은 판정 실패도 "신호 없음"이 되게 둔다.
+
+groups:
+  # ---------------------------------------------------------------------------
+  # 가용성: 서비스와 관측 대상이 살아 있는가. 여기가 울리면 아래 경보는 원인이 아니라 결과다.
+  # ---------------------------------------------------------------------------
+  - name: donggree-availability
+    interval: 30s
+    rules:
+      # 배포 중에는 이전 컨테이너를 내리고 새로 띄우는 동안 잠깐 실패한다(헬스 체크 재시도 최대 50초).
+      # for: 2m 가 그 구간을 삼킨다. 2분을 넘겼다면 배포가 실패했거나 앱이 죽은 것이다.
+      - alert: DonggreeBackendDown
+        expr: up{job="donggree-backend"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 백엔드 응답 없음
+          description: >-
+            백엔드 지표를 2분 넘게 가져오지 못했습니다. 배포 직후라면 GitHub Actions 배포 로그부터,
+            아니면 맥미니에서 docker ps -a | grep donggree-backend 와 docker logs donggree-backend --tail 100 으로 확인하세요.
+
+      # 위 경보는 "지금 내려가 있는가"만 본다. 기동했다가 곧 죽기를 반복하면 2분을 채우지 못해 조용하다.
+      # 배포는 재시작 1회이므로 30분 안에 2회 이상이면 비정상 재시작이다(메모리 부족, 기동 중 예외 등).
+      - alert: DonggreeBackendRestarting
+        expr: changes(process_start_time_seconds{job="donggree-backend"}[30m]) >= 2
+        labels:
+          severity: warning
+        annotations:
+          summary: 백엔드가 30분 안에 여러 번 재시작됨
+          description: >-
+            최근 30분 재시작 {{ $value | printf "%.0f" }}회. 배포를 연달아 한 것이 아니라면
+            docker inspect donggree-backend | grep OOMKilled 로 메모리 부족 종료 여부와
+            docker logs donggree-backend --tail 200 의 기동 오류를 확인하세요.
+
+      # postgres-exporter 는 DB 연결이 끊겨도 자기 지표로 HTTP 200 을 준다. 끊김은 pg_up 으로만 안다.
+      - alert: DonggreeDatabaseDown
+        expr: pg_up{application="donggree"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: PostgreSQL 연결 실패
+          description: >-
+            동그리 DB 서버에 연결하지 못합니다. 맥미니에서 docker ps -a 로 DB 컨테이너 상태와
+            docker logs <DB 컨테이너> --tail 100 을 확인하세요. 디스크가 가득 차면 DB 가 쓰기를 멈추므로 디스크 경보도 함께 보세요.
+
+      # 백엔드 외 동그리 수집 대상(DB exporter)이 죽으면 그 지표를 쓰는 경보가 통째로 침묵한다.
+      # 예: DB exporter 가 죽으면 "PostgreSQL 연결 실패"가 영영 울리지 않는다.
+      - alert: DonggreeScrapeTargetDown
+        expr: up{application="donggree",job!="donggree-backend"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.job }} 수집 10분 넘게 중단'
+          description: >-
+            이 대상에 기대는 경보가 무감시 상태입니다. 맥미니에서 docker ps -a 로 해당 exporter 컨테이너
+            상태를 확인하고 docker logs 로 원인을 보세요.
+
+      # 항상 울리는 경보. 1분마다 healthchecks.io 로 신호(핑)를 보낸다. 디스코드로는 보내지 않는다.
+      # 맥미니·인터넷·Grafana·Prometheus 중 하나라도 죽으면 핑이 끊기고, healthchecks.io 가 그 침묵을 알린다.
+      # 같은 호스트의 경보는 호스트와 함께 죽기 때문에 맥미니 다운은 바깥에서만 알 수 있다.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: 경보 경로 정상(외부 다운 감지용 신호)
+          description: 디스코드로 보내지 않습니다. 이 신호가 끊기면 healthchecks.io 가 알립니다.
+
+  # ---------------------------------------------------------------------------
+  # 요청 처리: 사용자가 실제로 겪는 오류와 지연.
+  # ---------------------------------------------------------------------------
+  - name: donggree-traffic
+    interval: 1m
+    rules:
+      - alert: DonggreeServerErrors
+        expr: sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[5m])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])), 1) > 0.05 and sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])) >= 20
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 최근 5분 API 서버 오류율 5% 초과 (20건 이상)
+          description: >-
+            대시보드 "실패 엔드포인트 Top 10" 에서 어느 API 인지, "오류·경고 상세 원인" 로그에서 예외를 확인하세요.
+            배포 직후라면 직전 배포가 원인일 가능성이 큽니다.
+
+      # 위 경보는 요청이 5분에 20건 이상일 때만 판정한다. 새벽처럼 요청이 적으면 매 요청이 실패해도 조용하다.
+      # 비율과 무관하게 5xx 가 10분에 5건 이상이면 알린다. 위 경보가 함께 뜨면 이쪽은 보내지 않는다.
+      - alert: DonggreeServerErrorBurst
+        expr: >-
+          sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[10m])) >= 5
+          unless on()
+          (
+            sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[5m])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])), 1) > 0.05
+            and sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])) >= 20
+          )
+        labels:
+          severity: warning
+        annotations:
+          summary: 최근 10분 API 5xx {{ $value | printf "%.0f" }}건
+          description: >-
+            요청이 적어 오류율 경보 조건(5분 20건)에 못 미치지만 서버 오류가 반복되고 있습니다.
+            대시보드 "실패 엔드포인트 Top 10" 과 "오류·경고 상세 원인" 로그를 확인하세요.
+
+      # PDF 파싱·이미지 변환처럼 원래 느린 업로드 API 는 뺀다. 그 외 API 의 p95 가 2초를 넘기면 체감 장애다.
+      # 요청이 5분에 15건(초당 0.05건) 미만이면 표본이 적어 판정하지 않는다.
+      - alert: DonggreeSlowResponses
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[5m]))) > 2
+          and on()
+          sum(rate(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[5m])) >= 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: API 응답 p95 2초 초과 10분 지속
+          description: >-
+            현재 p95 {{ $value | printf "%.2f" }}초. 대시보드 "p95 응답시간 (엔드포인트별)" 에서 느린 API 를,
+            Database 행의 커넥션 풀·"가장 느린 쿼리 Top 10" 에서 DB 원인을, 리소스 행에서 CPU 포화를 확인하세요.
+
+      # HTTP 상태와 무관한 오류(비동기 처리, 디스코드 알림 실패, 예약 작업 등)는 5xx 로 드러나지 않는다.
+      - alert: DonggreeErrorLogBurst
+        expr: sum(increase(logback_events_total{job="donggree-backend",level="error"}[10m])) >= 10
+        labels:
+          severity: warning
+        annotations:
+          summary: 최근 10분 ERROR 로그 {{ $value | printf "%.0f" }}건
+          description: >-
+            대시보드 "오류·경고 상세 원인" 로그 패널에서 같은 예외가 반복되는지 확인하세요.
+            요청 ID 가 있으면 "요청 ID로 연결한 로그" 로 앞뒤 흐름을 봅니다.
+
+      # 커넥션을 못 얻고 시간 초과된 요청은 이미 사용자에게 실패로 나갔다.
+      - alert: DonggreeDbPoolTimeouts
+        expr: sum(increase(hikaricp_connections_timeout_total{job="donggree-backend"}[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: DB 커넥션 획득 시간 초과 발생
+          description: >-
+            최근 5분 {{ $value | printf "%.0f" }}건. 커넥션 풀이 바닥났습니다. 대시보드 "HikariCP 커넥션 풀" 과
+            "가장 느린 쿼리 Top 10" 에서 커넥션을 오래 잡는 쿼리·트랜잭션을 찾으세요.
+
+      # 시간 초과 전 단계. 대기 요청이 5분 넘게 계속 있으면 풀이 상시 부족하다.
+      - alert: DonggreeDbPoolSaturated
+        expr: max(hikaricp_connections_pending{job="donggree-backend"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: DB 커넥션 대기 5분 넘게 지속
+          description: >-
+            커넥션을 기다리는 요청이 계속 있습니다. 대시보드 "HikariCP 커넥션 풀" 의 active·pending 과
+            "쿼리 시간 — 앱 관점" 을 확인하세요. 곧 시간 초과(critical)로 번질 수 있습니다.
+
+      # @Scheduled 작업(미스터리 다음 날 출제, 동아리 요청자 정보·사진 정리, 메일 대기열 등)의 예외.
+      # 실패해도 다음 실행에서 다시 시도하지만, 연락처 보관 기간 정리처럼 계속 실패하면 안 되는 작업이 있다.
+      - alert: DonggreeScheduledTaskFailed
+        expr: sum by (code_function) (increase(tasks_scheduled_execution_seconds_count{job="donggree-backend",outcome="ERROR"}[30m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: '예약 작업 {{ $labels.code_function }} 실패'
+          description: >-
+            최근 30분 실패 {{ $value | printf "%.0f" }}회. 대시보드 "오류·경고 상세 원인" 로그에서 해당 작업의 예외를 확인하세요.
+            다음 실행에서 자동으로 다시 시도하므로, 반복되는지부터 봅니다.
+
+  # ---------------------------------------------------------------------------
+  # 이메일·성적표: 기능별 품질 경보.
+  # ---------------------------------------------------------------------------
+  - name: donggree-features
+    interval: 1m
+    rules:
+      - alert: DonggreeEmailFailureRate
+        expr: sum(increase(donggree_mail_events_total{job="donggree-backend",action="failed"}[5m])) / clamp_min(sum(increase(donggree_mail_events_total{job="donggree-backend",action=~"sent|failed"}[5m])), 1) > 0.2 and sum(increase(donggree_mail_events_total{job="donggree-backend",action=~"sent|failed"}[5m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 최근 5분 SMTP 발송 실패율 20% 초과 (완료 5건 이상)
+          description: >-
+            학교 이메일 인증 메일이 가지 않습니다. 대시보드 "SMTP 실패 원인별 건수" 에서 원인(인증·한도·연결)을 확인하세요.
+            Gmail 일일 발송 한도 초과면 다음 날 풀립니다.
+      - alert: DonggreeEmailQueueFull
+        expr: donggree_mail_queue_size{job="donggree-backend"} / donggree_mail_queue_capacity{job="donggree-backend"} >= 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 학교 이메일 대기열 포화 지속
+          description: >-
+            새 인증 요청이 거절되고 있습니다. 대시보드 "대기열·전용 워커 점유" 와 "평균 대기시간" 에서 발송이 느린지 멈췄는지 확인하세요.
+      - alert: DonggreeEmailStalled
+        expr: sum(donggree_mail_queue_size{job="donggree-backend"}) > 0 and on() (sum(increase(donggree_mail_events_total{job="donggree-backend",action=~"sent|failed"}[5m])) or vector(0)) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 대기 중인 이메일 작업의 발송 결과 정체
+          description: >-
+            대기열에 메일이 있는데 5분 넘게 발송 결과가 없습니다. 발송 워커가 멈춘 상태일 수 있으니
+            "메일 작업별 상세 로그" 를 확인하고, 필요하면 백엔드를 재시작하세요.
+      - alert: DonggreeTranscriptQuality
+        expr: sum(increase(donggree_transcript_upload_total{job="donggree-backend",quality!="clean"}[15m])) / clamp_min(sum(increase(donggree_transcript_upload_total{job="donggree-backend"}[15m])), 1) > 0.2 and sum(increase(donggree_transcript_upload_total{job="donggree-backend"}[15m])) >= 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 최근 15분 성적표 품질 확인 비율 20% 초과 (10건 이상)
+          description: >-
+            성적표 형식이 바뀌었거나 파서가 놓치는 경우일 수 있습니다. 대시보드 "학점 차이·F 확인·과목 없음" 과
+            "성적표 품질 상세·기본값 대체 경고" 로그에서 어떤 품질 유형이 늘었는지 확인하세요.
+
+  # ---------------------------------------------------------------------------
+  # 자원: 지금 당장은 아니지만 두면 반드시 터지는 것. 서서히 줄어드는 자원만 넣는다.
+  # 홈서버에는 node-exporter 가 없어 앱(Actuator)이 보는 값을 쓴다. macOS 에서는 도커 VM 기준이다.
+  # ---------------------------------------------------------------------------
+  - name: donggree-resources
+    interval: 1m
+    rules:
+      # 백엔드 컨테이너가 보는 디스크 = 도커 VM 디스크. 다 차면 DB 쓰기와 배포가 실패한다.
+      - alert: DonggreeDiskSpaceLow
+        expr: min(disk_free_bytes{job="donggree-backend"} / disk_total_bytes{job="donggree-backend"}) < 0.15
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 도커 디스크 여유 15% 미만
+          description: >-
+            현재 여유 {{ $value | humanizePercentage }}. 맥미니에서 docker system df 로 사용량을 보고
+            docker image prune -a 로 쓰지 않는 이미지를 정리하세요. 다 차면 DB 쓰기와 배포가 실패합니다.
+      - alert: DonggreeDiskSpaceCritical
+        expr: min(disk_free_bytes{job="donggree-backend"} / disk_total_bytes{job="donggree-backend"}) < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 도커 디스크 여유 5% 미만
+          description: >-
+            현재 여유 {{ $value | humanizePercentage }}. 곧 DB 가 쓰기를 멈춥니다. 지금 docker image prune -a 와
+            docker builder prune 으로 공간을 확보하세요. Docker Desktop 이면 설정의 디스크 용량 상한도 확인하세요.
+
+      # 힙 사용량은 GC 전후로 출렁이므로 "GC 후에도 남는 양(live data)"을 본다. 이게 상한에 붙으면 곧 OOM 이다.
+      - alert: DonggreeJvmHeapHigh
+        expr: max(jvm_gc_live_data_size_bytes{job="donggree-backend"} / jvm_gc_max_data_size_bytes{job="donggree-backend"}) > 0.9
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: GC 후에도 JVM 힙 90% 이상 사용
+          description: >-
+            현재 {{ $value | humanizePercentage }}. 메모리 누수나 큰 조회가 의심됩니다. 대시보드 "JVM Heap" 과 "GC Pause" 를 확인하고,
+            계속 오르면 재시작 전에 docker exec donggree-backend jcmd 1 GC.heap_info 로 상태를 남기세요.
+
+      # 홈서버에서는 동그리 DB 가 다른 서비스와 같은 PostgreSQL 서버를 쓴다. 서버 전체 커넥션 기준이다.
+      - alert: DonggreeDbConnectionsHigh
+        expr: sum(pg_stat_database_numbackends{application="donggree"}) / max(pg_settings_max_connections{application="donggree"}) > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: PostgreSQL 커넥션 80% 이상 사용
+          description: >-
+            현재 {{ $value | humanizePercentage }}(DB 서버 전체 기준). 다 차면 앱·exporter 모두 DB 에 붙지 못합니다.
+            대시보드 "DB 커넥션 수 (Postgres)" 를 보고, 다른 서비스나 로컬 DB 툴 접속이 몰렸는지 확인하세요.
+
+  # ---------------------------------------------------------------------------
+  # 관측 자체: 경보가 조용한 이유가 "문제 없음"이 아니라 "판정 못 함"일 때.
+  # ---------------------------------------------------------------------------
+  - name: donggree-observability
+    interval: 1m
+    rules:
+      # 판정 실패(쿼리 오류·데이터소스 장애)는 "조용함"으로 보이므로 따로 알린다.
+      # 공용 Grafana 에서 판정하는 규칙은 지금 동그리 것뿐이다. 다른 서비스가 Grafana 경보를 쓰기 시작하면
+      # rule_group 라벨 등으로 동그리 것만 고르도록 좁힌다.
+      - alert: DonggreeRuleEvaluationFailing
+        expr: sum(increase(grafana_alerting_rule_evaluation_failures_total{job="grafana"}[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 경보 규칙 판정 실패
+          description: >-
+            일부 경보가 판정되지 않고 있습니다. Grafana 의 Alerting → Alert rules 에서 Donggree 폴더의 오류 상태 규칙을 확인하세요.
