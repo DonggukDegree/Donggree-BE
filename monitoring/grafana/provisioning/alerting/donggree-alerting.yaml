@@ -1,0 +1,1046 @@
+# 자동 생성 파일 — 직접 고치지 말 것.
+# 원본: monitoring/alerting/rules.yml(규칙)·discord.tmpl(메시지). 생성: python3 monitoring/alerting/generate_grafana.py
+#
+# Grafana 가 시작할 때 읽는다(로컬 compose·홈서버 공용 Grafana 공통). 필요한 Grafana 환경변수:
+#   DONGGREE_DISCORD_ALERT_WEBHOOK  동그리 경보 디스코드 웹훅
+#   DONGGREE_WATCHDOG_PING_URL      healthchecks.io 핑 주소(맥미니 다운 감지)
+apiVersion: 1
+contactPoints:
+- orgId: 1
+  name: donggree-discord
+  receivers:
+  - uid: donggree-discord
+    type: discord
+    settings:
+      url: ${DONGGREE_DISCORD_ALERT_WEBHOOK}
+      title: '{{ template "donggree.discord.title" . }}'
+      message: '{{ template "donggree.discord.message" . }}'
+      use_discord_username: false
+    disableResolveMessage: false
+- orgId: 1
+  name: donggree-watchdog
+  receivers:
+  - uid: donggree-watchdog
+    type: webhook
+    settings:
+      url: ${DONGGREE_WATCHDOG_PING_URL}
+      httpMethod: POST
+    disableResolveMessage: true
+templates:
+- orgId: 1
+  name: donggree-discord
+  template: |
+    {{/*
+      동그리 경보 디스코드 메시지(Grafana 알림 템플릿). generate_grafana.py 가 프로비저닝 파일에 넣는다.
+      제목은 임베드 제목(256자), 본문은 메시지(2000자)로 들어간다. 시각은 한국시간으로 표시한다.
+      라벨 중 규칙 공통값(alertname·severity·service·grafana_folder·application·job·instance)은 본문에서 뺀다.
+    */}}
+
+    {{ define "donggree.severity.icon" }}{{ if eq . "critical" }}🔴{{ else if eq . "warning" }}🟠{{ else }}⚪{{ end }}{{ end }}
+
+    {{ define "donggree.discord.title" -}}
+    {{ if eq .Status "firing" -}}
+    {{ template "donggree.severity.icon" .CommonLabels.severity }} [동그리] {{ if .CommonAnnotations.summary }}{{ .CommonAnnotations.summary }}{{ else }}{{ .CommonLabels.alertname }} {{ len .Alerts.Firing }}건{{ end }}
+    {{- else -}}
+    ✅ [동그리 해결] {{ if .CommonAnnotations.summary }}{{ .CommonAnnotations.summary }}{{ else }}{{ .CommonLabels.alertname }}{{ end }}
+    {{- end }}
+    {{- end }}
+
+    {{ define "donggree.alert.labels" -}}
+    {{ range (.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")).SortedPairs }}`{{ .Name }}={{ .Value }}` {{ end }}
+    {{- end }}
+
+    {{ define "donggree.discord.message" -}}
+    {{ if .Alerts.Firing -}}
+    {{ range $i, $a := .Alerts.Firing }}{{ if lt $i 5 -}}
+    **{{ $a.Annotations.summary }}**
+    {{ if $a.Annotations.description }}{{ $a.Annotations.description }}
+    {{ end -}}
+    {{ if len ($a.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")) }}대상: {{ template "donggree.alert.labels" $a }}
+    {{ end -}}
+    시작: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04" }} · 등급: {{ $a.Labels.severity }}
+
+    {{ end }}{{ end -}}
+    {{ if gt (len .Alerts.Firing) 5 }}…총 {{ len .Alerts.Firing }}건 중 5건만 표시. Grafana Alerting 화면에서 전체를 확인하세요.
+    {{ end -}}
+    {{ end -}}
+    {{ if .Alerts.Resolved -}}
+    {{ if .Alerts.Firing }}──────────
+    {{ end -}}
+    {{ range $i, $a := .Alerts.Resolved }}{{ if lt $i 5 -}}
+    ✅ {{ $a.Annotations.summary }}{{ if len ($a.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")) }} · {{ template "donggree.alert.labels" $a }}{{ end }}
+    지속: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04" }} ~ {{ ($a.EndsAt | tz "Asia/Seoul").Format "15:04" }} ({{ ($a.EndsAt.Sub $a.StartsAt).Round 1000000000 }})
+    {{ end }}{{ end -}}
+    {{ end -}}
+    {{- end }}
+groups:
+- orgId: 1
+  name: donggree-availability
+  folder: Donggree
+  interval: 30s
+  rules:
+  - uid: donggree-backend-down
+    title: DonggreeBackendDown
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: up{job="donggree-backend"} == 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 2m
+    labels:
+      service: donggree
+      severity: critical
+    annotations:
+      summary: 백엔드 응답 없음
+      description: 백엔드 지표를 2분 넘게 가져오지 못했습니다. 배포 직후라면 GitHub Actions 배포 로그부터, 아니면 맥미니에서 docker ps -a | grep donggree-backend 와 docker logs donggree-backend --tail 100 으로 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+  - uid: donggree-backend-restarting
+    title: DonggreeBackendRestarting
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: changes(process_start_time_seconds{job="donggree-backend"}[30m]) >= 2
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 백엔드가 30분 안에 여러 번 재시작됨
+      description: 최근 30분 재시작 {{ with $values.A }}{{ .Value | printf "%.0f" }}{{ end }}회. 배포를 연달아 한 것이 아니라면 docker inspect donggree-backend | grep OOMKilled 로 메모리 부족 종료 여부와 docker logs donggree-backend --tail 200 의 기동 오류를 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-database-down
+    title: DonggreeDatabaseDown
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: pg_up{application="donggree"} == 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 2m
+    labels:
+      service: donggree
+      severity: critical
+    annotations:
+      summary: PostgreSQL 연결 실패
+      description: 동그리 DB 서버에 연결하지 못합니다. 맥미니에서 docker ps -a 로 DB 컨테이너 상태와 docker logs <DB 컨테이너> --tail 100 을 확인하세요. 디스크가 가득 차면 DB 가 쓰기를 멈추므로 디스크 경보도 함께 보세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+  - uid: donggree-scrape-target-down
+    title: DonggreeScrapeTargetDown
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: up{application="donggree",job!="donggree-backend"} == 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 10m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: '{{ $labels.job }} 수집 10분 넘게 중단'
+      description: 이 대상에 기대는 경보가 무감시 상태입니다. 맥미니에서 docker ps -a 로 해당 exporter 컨테이너 상태를 확인하고 docker logs 로 원인을 보세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-watchdog
+    title: Watchdog
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: vector(1)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: none
+    annotations:
+      summary: 경보 경로 정상(외부 다운 감지용 신호)
+      description: 디스코드로 보내지 않습니다. 이 신호가 끊기면 healthchecks.io 가 알립니다.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-watchdog
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+- orgId: 1
+  name: donggree-traffic
+  folder: Donggree
+  interval: 1m
+  rules:
+  - uid: donggree-server-errors
+    title: DonggreeServerErrors
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[5m])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])), 1) > 0.05 and sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])) >= 20
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 2m
+    labels:
+      service: donggree
+      severity: critical
+    annotations:
+      summary: 최근 5분 API 서버 오류율 5% 초과 (20건 이상)
+      description: 대시보드 "실패 엔드포인트 Top 10" 에서 어느 API 인지, "오류·경고 상세 원인" 로그에서 예외를 확인하세요. 배포 직후라면 직전 배포가 원인일 가능성이 큽니다.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+  - uid: donggree-server-error-burst
+    title: DonggreeServerErrorBurst
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[10m])) >= 5 unless on() ( sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[5m])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])), 1) > 0.05 and sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[5m])) >= 20 )
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 최근 10분 API 5xx {{ with $values.A }}{{ .Value | printf "%.0f" }}{{ end }}건
+      description: 요청이 적어 오류율 경보 조건(5분 20건)에 못 미치지만 서버 오류가 반복되고 있습니다. 대시보드 "실패 엔드포인트 Top 10" 과 "오류·경고 상세 원인" 로그를 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-slow-responses
+    title: DonggreeSlowResponses
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[5m]))) > 2 and on() sum(rate(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[5m])) >= 0.05
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 10m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: API 응답 p95 2초 초과 10분 지속
+      description: 현재 p95 {{ with $values.A }}{{ .Value | printf "%.2f" }}{{ end }}초. 대시보드 "p95 응답시간 (엔드포인트별)" 에서 느린 API 를, Database 행의 커넥션 풀·"가장 느린 쿼리 Top 10" 에서 DB 원인을, 리소스 행에서 CPU 포화를 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-error-log-burst
+    title: DonggreeErrorLogBurst
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(logback_events_total{job="donggree-backend",level="error"}[10m])) >= 10
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 최근 10분 ERROR 로그 {{ with $values.A }}{{ .Value | printf "%.0f" }}{{ end }}건
+      description: 대시보드 "오류·경고 상세 원인" 로그 패널에서 같은 예외가 반복되는지 확인하세요. 요청 ID 가 있으면 "요청 ID로 연결한 로그" 로 앞뒤 흐름을 봅니다.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-db-pool-timeouts
+    title: DonggreeDbPoolTimeouts
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(hikaricp_connections_timeout_total{job="donggree-backend"}[5m])) > 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: critical
+    annotations:
+      summary: DB 커넥션 획득 시간 초과 발생
+      description: 최근 5분 {{ with $values.A }}{{ .Value | printf "%.0f" }}{{ end }}건. 커넥션 풀이 바닥났습니다. 대시보드 "HikariCP 커넥션 풀" 과 "가장 느린 쿼리 Top 10" 에서 커넥션을 오래 잡는 쿼리·트랜잭션을 찾으세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+  - uid: donggree-db-pool-saturated
+    title: DonggreeDbPoolSaturated
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: max(hikaricp_connections_pending{job="donggree-backend"}) > 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 5m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: DB 커넥션 대기 5분 넘게 지속
+      description: 커넥션을 기다리는 요청이 계속 있습니다. 대시보드 "HikariCP 커넥션 풀" 의 active·pending 과 "쿼리 시간 — 앱 관점" 을 확인하세요. 곧 시간 초과(critical)로 번질 수 있습니다.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-scheduled-task-failed
+    title: DonggreeScheduledTaskFailed
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum by (code_function) (increase(tasks_scheduled_execution_seconds_count{job="donggree-backend",outcome="ERROR"}[30m])) > 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 예약 작업 {{ $labels.code_function }} 실패
+      description: 최근 30분 실패 {{ with $values.A }}{{ .Value | printf "%.0f" }}{{ end }}회. 대시보드 "오류·경고 상세 원인" 로그에서 해당 작업의 예외를 확인하세요. 다음 실행에서 자동으로 다시 시도하므로, 반복되는지부터 봅니다.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+- orgId: 1
+  name: donggree-features
+  folder: Donggree
+  interval: 1m
+  rules:
+  - uid: donggree-email-failure-rate
+    title: DonggreeEmailFailureRate
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(donggree_mail_events_total{job="donggree-backend",action="failed"}[5m])) / clamp_min(sum(increase(donggree_mail_events_total{job="donggree-backend",action=~"sent|failed"}[5m])), 1) > 0.2 and sum(increase(donggree_mail_events_total{job="donggree-backend",action=~"sent|failed"}[5m])) >= 5
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 2m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 최근 5분 SMTP 발송 실패율 20% 초과 (완료 5건 이상)
+      description: 학교 이메일 인증 메일이 가지 않습니다. 대시보드 "SMTP 실패 원인별 건수" 에서 원인(인증·한도·연결)을 확인하세요. Gmail 일일 발송 한도 초과면 다음 날 풀립니다.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-email-queue-full
+    title: DonggreeEmailQueueFull
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: donggree_mail_queue_size{job="donggree-backend"} / donggree_mail_queue_capacity{job="donggree-backend"} >= 1
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 2m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 학교 이메일 대기열 포화 지속
+      description: 새 인증 요청이 거절되고 있습니다. 대시보드 "대기열·전용 워커 점유" 와 "평균 대기시간" 에서 발송이 느린지 멈췄는지 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-email-stalled
+    title: DonggreeEmailStalled
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(donggree_mail_queue_size{job="donggree-backend"}) > 0 and on() (sum(increase(donggree_mail_events_total{job="donggree-backend",action=~"sent|failed"}[5m])) or vector(0)) == 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 5m
+    labels:
+      service: donggree
+      severity: critical
+    annotations:
+      summary: 대기 중인 이메일 작업의 발송 결과 정체
+      description: 대기열에 메일이 있는데 5분 넘게 발송 결과가 없습니다. 발송 워커가 멈춘 상태일 수 있으니 "메일 작업별 상세 로그" 를 확인하고, 필요하면 백엔드를 재시작하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+  - uid: donggree-transcript-quality
+    title: DonggreeTranscriptQuality
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(donggree_transcript_upload_total{job="donggree-backend",quality!="clean"}[15m])) / clamp_min(sum(increase(donggree_transcript_upload_total{job="donggree-backend"}[15m])), 1) > 0.2 and sum(increase(donggree_transcript_upload_total{job="donggree-backend"}[15m])) >= 10
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 5m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 최근 15분 성적표 품질 확인 비율 20% 초과 (10건 이상)
+      description: 성적표 형식이 바뀌었거나 파서가 놓치는 경우일 수 있습니다. 대시보드 "학점 차이·F 확인·과목 없음" 과 "성적표 품질 상세·기본값 대체 경고" 로그에서 어떤 품질 유형이 늘었는지 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+- orgId: 1
+  name: donggree-resources
+  folder: Donggree
+  interval: 1m
+  rules:
+  - uid: donggree-disk-space-low
+    title: DonggreeDiskSpaceLow
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: min(disk_free_bytes{job="donggree-backend"} / disk_total_bytes{job="donggree-backend"}) < 0.15
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 15m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 도커 디스크 여유 15% 미만
+      description: 현재 여유 {{ with $values.A }}{{ .Value | humanizePercentage }}{{ end }}. 맥미니에서 docker system df 로 사용량을 보고 docker image prune -a 로 쓰지 않는 이미지를 정리하세요. 다 차면 DB 쓰기와 배포가 실패합니다.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-disk-space-critical
+    title: DonggreeDiskSpaceCritical
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: min(disk_free_bytes{job="donggree-backend"} / disk_total_bytes{job="donggree-backend"}) < 0.05
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 5m
+    labels:
+      service: donggree
+      severity: critical
+    annotations:
+      summary: 도커 디스크 여유 5% 미만
+      description: 현재 여유 {{ with $values.A }}{{ .Value | humanizePercentage }}{{ end }}. 곧 DB 가 쓰기를 멈춥니다. 지금 docker image prune -a 와 docker builder prune 으로 공간을 확보하세요. Docker Desktop 이면 설정의 디스크 용량 상한도 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+  - uid: donggree-jvm-heap-high
+    title: DonggreeJvmHeapHigh
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: max(jvm_gc_live_data_size_bytes{job="donggree-backend"} / jvm_gc_max_data_size_bytes{job="donggree-backend"}) > 0.9
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 15m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: GC 후에도 JVM 힙 90% 이상 사용
+      description: 현재 {{ with $values.A }}{{ .Value | humanizePercentage }}{{ end }}. 메모리 누수나 큰 조회가 의심됩니다. 대시보드 "JVM Heap" 과 "GC Pause" 를 확인하고, 계속 오르면 재시작 전에 docker exec donggree-backend jcmd 1 GC.heap_info 로 상태를 남기세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-db-connections-high
+    title: DonggreeDbConnectionsHigh
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(pg_stat_database_numbackends{application="donggree"}) / max(pg_settings_max_connections{application="donggree"}) > 0.8
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 10m
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: PostgreSQL 커넥션 80% 이상 사용
+      description: 현재 {{ with $values.A }}{{ .Value | humanizePercentage }}{{ end }}(DB 서버 전체 기준). 다 차면 앱·exporter 모두 DB 에 붙지 못합니다. 대시보드 "DB 커넥션 수 (Postgres)" 를 보고, 다른 서비스나 로컬 DB 툴 접속이 몰렸는지 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+- orgId: 1
+  name: donggree-observability
+  folder: Donggree
+  interval: 1m
+  rules:
+  - uid: donggree-rule-evaluation-failing
+    title: DonggreeRuleEvaluationFailing
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(grafana_alerting_rule_evaluation_failures_total{job="grafana"}[10m])) > 0
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 경보 규칙 판정 실패
+      description: 일부 경보가 판정되지 않고 있습니다. Grafana 의 Alerting → Alert rules 에서 Donggree 폴더의 오류 상태 규칙을 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
