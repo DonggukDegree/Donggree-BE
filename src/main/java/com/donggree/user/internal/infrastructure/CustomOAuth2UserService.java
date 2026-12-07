@@ -47,7 +47,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
                 .findByOauthIdIncludingDeleted(oauthId)
                 .map(m -> {
                     if (m.isDeleted()) {
-                        m.reactivate();
+                        m.reactivate(email);
                     }
                     return m;
                 })
