@@ -42,6 +42,40 @@ class TranscriptRepositoryTest {
         assertThat(count("SELECT count(*) FROM course_record")).isEqualTo(1);
     }
 
+    @Test
+    void 탈퇴_익명_복사는_가장_최근_성적표_수강_내역만_묶음_하나로_남기고_회원과_성적은_남기지_않는다() {
+        Transcript previous = saveTranscript(1L);
+        previous.markAsDeleted(LocalDateTime.now());
+        transcriptRepository.flush();
+        Transcript latest = saveTranscript(1L);
+        latest.addCourseRecord("2023-2", "전공", "전공", "CSE2001", "알고리즘", 3, Grade.B_PLUS, true);
+        transcriptRepository.saveAndFlush(latest);
+        saveTranscript(2L);
+        entityManager.clear();
+
+        int copied = transcriptRepository.copyLatestCourseRecordsAnonymouslyByMemberId(1L);
+
+        assertThat(copied).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM anonymous_course_record")).isEqualTo(2);
+        assertThat(count("SELECT count(DISTINCT basket_id) FROM anonymous_course_record"))
+                .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM anonymous_course_record WHERE course_code = 'CSE2001'"
+                        + " AND semester = '2023-2' AND is_retake AND admission_year = 2023 AND department_id = 100"))
+                .isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM information_schema.columns WHERE table_name = 'anonymous_course_record'"
+                                        + " AND column_name IN ('member_id', 'transcript_id', 'grade', 'gpa', 'raw_data', 'created_at')"))
+                .isZero();
+
+        transcriptRepository.deleteAllCourseRecordsIncludingDeletedByMemberId(1L);
+        transcriptRepository.deleteAllIncludingDeletedByMemberId(1L);
+
+        assertThat(transcriptRepository.copyLatestCourseRecordsAnonymouslyByMemberId(1L))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM anonymous_course_record")).isEqualTo(2);
+    }
+
     private long count(String sql) {
         return ((Number) entityManager.createNativeQuery(sql).getSingleResult()).longValue();
     }

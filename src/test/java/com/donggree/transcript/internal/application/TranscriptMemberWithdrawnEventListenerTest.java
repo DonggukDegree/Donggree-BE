@@ -21,12 +21,13 @@ class TranscriptMemberWithdrawnEventListenerTest {
     private TranscriptRepository transcriptRepository;
 
     @Test
-    void 회원_탈퇴_이벤트를_수신하면_이전_성적표까지_수강_이력부터_물리_삭제한다() {
+    void 회원_탈퇴_이벤트를_수신하면_최근_수강_내역을_익명_복사한_뒤_이전_성적표까지_수강_이력부터_물리_삭제한다() {
         Long memberId = 1L;
 
         listener.on(new MemberWithdrawnEvent(memberId));
 
         InOrder order = inOrder(transcriptRepository);
+        order.verify(transcriptRepository).copyLatestCourseRecordsAnonymouslyByMemberId(memberId);
         order.verify(transcriptRepository).deleteAllCourseRecordsIncludingDeletedByMemberId(memberId);
         order.verify(transcriptRepository).deleteAllIncludingDeletedByMemberId(memberId);
     }
