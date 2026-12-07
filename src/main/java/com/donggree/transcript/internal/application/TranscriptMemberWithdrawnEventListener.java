@@ -14,7 +14,10 @@ import org.springframework.stereotype.Component;
  * 지금 성적표뿐 아니라 다시 올려 숨겨진(소프트 삭제된) 이전 성적표와 수강 이력까지 복구 불가능하게 파기하며,
  * 재가입 시 member_id 충돌도 함께 방지한다.
  *
- * <p>남은 행이 없으면 아무것도 지우지 않으므로 이벤트가 재처리되어도 안전하다(멱등).
+ * <p>삭제 전에 가장 최근 성적표의 수강 내역은 개인을 알 수 없는 익명 수강 기록으로 복사해 통계에 쓴다
+ * (회원·성적·시각 정보 제외). 복사와 삭제는 같은 트랜잭션에서 처리된다.
+ *
+ * <p>남은 행이 없으면 아무것도 복사·삭제하지 않으므로 이벤트가 재처리되어도 안전하다(멱등).
  */
 @Component
 @RequiredArgsConstructor
@@ -24,6 +27,7 @@ public class TranscriptMemberWithdrawnEventListener {
 
     @ApplicationModuleListener
     void on(MemberWithdrawnEvent event) {
+        transcriptRepository.copyLatestCourseRecordsAnonymouslyByMemberId(event.memberId());
         transcriptRepository.deleteAllCourseRecordsIncludingDeletedByMemberId(event.memberId());
         transcriptRepository.deleteAllIncludingDeletedByMemberId(event.memberId());
     }
