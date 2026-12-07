@@ -1,0 +1,73 @@
+name: Create GitHub Release
+
+# main에 배포 PR(`[Deploy] vX.Y.Z 배포`)이 머지되면, 배포 워크플로 성공(또는 배포 대상 변경 없음)을 확인한 뒤
+# PR 본문의 `## 📦 릴리즈 노트` 섹션으로 태그와 GitHub Release를 만든다. 그 밖의 main 반영은 아무것도 하지 않는다.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Create release from deploy PR
+        run: |
+          set -euo pipefail
+
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.base.ref == "main" and .merged_at != null)][0] // {}')
+          title=$(jq -r '.title // ""' <<<"$pr")
+          number=$(jq -r '.number // ""' <<<"$pr")
+          re='^\[Deploy\] (v[0-9]+\.[0-9]+\.[0-9]+) 배포$'
+          if [[ ! "$title" =~ $re ]]; then
+            echo "배포 PR 머지가 아니어서 릴리즈를 만들지 않음: '${title}'"
+            exit 0
+          fi
+          version="${BASH_REMATCH[1]}"
+
+          if gh release view "$version" -R "$REPO" >/dev/null 2>&1; then
+            echo "$version 릴리즈가 이미 있음"
+            exit 0
+          fi
+
+          jq -r '.body // ""' <<<"$pr" | tr -d '\r' \
+            | awk '/^## 📦 릴리즈 노트/{f=1; next} /^## /{f=0} f' \
+            | sed -e '/./,$!d' > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::#$number 본문에 '## 📦 릴리즈 노트' 섹션이 없거나 비어 있음"
+            exit 1
+          fi
+
+          # 같은 커밋의 배포 워크플로를 기다린다. 배포 대상 경로가 안 바뀌어 배포가 안 돌면 바로 만든다.
+          run_id=""
+          for _ in $(seq 1 12); do
+            run_id=$(gh run list -R "$REPO" --workflow deploy.yml --commit "$SHA" --event push \
+              --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$run_id" ] && break
+            sleep 10
+          done
+          if [ -n "$run_id" ]; then
+            echo "배포 워크플로 $run_id 완료 대기"
+            if ! gh run watch "$run_id" -R "$REPO" --exit-status --interval 30 >/dev/null; then
+              echo "::error::배포 실패로 $version 릴리즈를 만들지 않음(배포 복구 후 수동 생성)"
+              exit 1
+            fi
+          else
+            echo "이 커밋의 배포 워크플로 없음(배포 대상 변경 없음)"
+          fi
+
+          gh release create "$version" -R "$REPO" --target "$SHA" --title "$version" --notes-file notes.md
+          echo "$version 릴리즈 생성(#$number)"
