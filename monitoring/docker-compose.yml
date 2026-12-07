@@ -6,7 +6,7 @@
 #   - node-exporter     : 호스트(서버) CPU/메모리/디스크
 #   - cadvisor          : 컨테이너별 CPU/메모리 (백엔드 vs DB 분리)
 #   - postgres-exporter : DB 커넥션·트랜잭션·버퍼 캐시 히트율·쿼리 시간
-#   - grafana           : 대시보드 (사람이 보는 창구)
+#   - grafana           : 대시보드 + 경보 판정·디스코드 전송(grafana/provisioning/alerting, 원본 alerting/rules.yml)
 #
 # 실행:  docker compose up -d   (또는 루트 올인원 compose 에 include)
 # 접속:  http://localhost:3001
@@ -23,8 +23,10 @@ services:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=15d'
+      # 도커 디스크가 차면 배포까지 실패하므로 기간과 별개로 용량 상한을 둔다.
+      - '--storage.tsdb.retention.size=5GB'
     ports:
-      - "9090:9090"   # 로컬 편의(타겟 확인). 운영에선 제거
+      - "127.0.0.1:9090:9090"   # 호스트 안에서만 열람(타겟 확인). 같은 네트워크의 다른 기기에는 열지 않는다
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -39,7 +41,7 @@ services:
     restart: unless-stopped
     command: -config.file=/etc/loki/loki-config.yml
     ports:
-      - "3100:3100"   # 로컬 편의. 운영에선 제거
+      - "127.0.0.1:3100:3100"   # 호스트 안에서만 열람
     volumes:
       - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
       - loki-data:/loki
@@ -97,7 +99,8 @@ services:
     networks: [monitoring]
 
   grafana:
-    image: grafana/grafana:11.4.0
+    # 홈서버 공용 Grafana 와 같은 버전. 경보 프로비저닝 파일을 운영과 같은 조건에서 검증한다.
+    image: grafana/grafana:13.0.1
     container_name: donggree-grafana
     restart: unless-stopped
     ports:
@@ -106,6 +109,10 @@ services:
       - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
+      # 경보 전송처(grafana/provisioning/alerting/donggree-alerting.yaml 이 읽는다).
+      # 비우면 닿지 않는 주소로 기동만 한다(경보 판정은 되지만 전송은 실패).
+      - DONGGREE_DISCORD_ALERT_WEBHOOK=${DONGGREE_DISCORD_ALERT_WEBHOOK:-http://127.0.0.1:9/discord-webhook-not-configured}
+      - DONGGREE_WATCHDOG_PING_URL=${DONGGREE_WATCHDOG_PING_URL:-http://127.0.0.1:9/watchdog-ping-not-configured}
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

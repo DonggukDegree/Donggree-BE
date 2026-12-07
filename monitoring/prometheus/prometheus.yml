@@ -3,8 +3,8 @@ global:
   external_labels:
     application: donggree
 
-rule_files:
-  - /etc/prometheus/alerts.yml
+# 경보는 Prometheus 가 아니라 Grafana 가 판정·전송한다(monitoring/alerting/rules.yml → Grafana 프로비저닝).
+# 홈서버 공용 Prometheus 와 같은 job 이름·application 라벨을 써서 대시보드·경보 쿼리가 양쪽에서 그대로 동작하게 한다.
 
 scrape_configs:
   # ── 동그리 백엔드 ──────────────────────────────────────────────
@@ -17,6 +17,7 @@ scrape_configs:
       - targets: ['backend:8080']
         labels:
           instance: 'donggree-backend'
+          application: donggree
 
   # ── 호스트 하드웨어 지표 (node-exporter) ──────────────────────
   - job_name: 'node-exporter'
@@ -29,11 +30,18 @@ scrape_configs:
       - targets: ['cadvisor:8080']
 
   # ── PostgreSQL 지표 (postgres-exporter) ──────────────────────
-  - job_name: 'postgres-exporter'
+  - job_name: 'donggree-postgres'
     static_configs:
       - targets: ['postgres-exporter:9187']
+        labels:
+          application: donggree
 
   # ── Prometheus 자기 자신 (수집기 상태 확인용) ──────────────────
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
+
+  # ── Grafana — 경보 규칙 판정 실패 횟수(grafana_alerting_rule_evaluation_failures_total)를 본다.
+  - job_name: 'grafana'
+    static_configs:
+      - targets: ['grafana:3000']

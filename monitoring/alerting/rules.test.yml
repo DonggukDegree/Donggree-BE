@@ -1,0 +1,406 @@
+# rules.yml 판정식 단위 테스트. CI 가 promtool test rules 로 실행한다.
+# promtool 은 annotation 전체를 비교하므로 규칙의 summary·description 을 고치면 여기 기대값도 함께 고친다.
+rule_files:
+- rules.yml
+evaluation_interval: 1m
+tests:
+- interval: 1m
+  input_series:
+  - series: up{job="donggree-backend",application="donggree"}
+    values: 0+0x20
+  - series: donggree_mail_queue_size{job="donggree-backend"}
+    values: 36+0x20
+  - series: donggree_mail_queue_capacity{job="donggree-backend"}
+    values: 36+0x20
+  - series: donggree_mail_events_total{job="donggree-backend",action="failed"}
+    values: 0+1x20
+  - series: donggree_mail_events_total{job="donggree-backend",action="sent"}
+    values: 0+2x20
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="500",uri="/api/reports/summary"}
+    values: 0+2x20
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="200",uri="/api/reports/summary"}
+    values: 0+20x20
+  - series: donggree_transcript_upload_total{job="donggree-backend",quality="clean"}
+    values: 0+2x20
+  - series: donggree_transcript_upload_total{job="donggree-backend",quality="credit_gap"}
+    values: 0+1x20
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: DonggreeBackendDown
+    exp_alerts:
+    - exp_labels:
+        job: donggree-backend
+        application: donggree
+        severity: critical
+      exp_annotations:
+        summary: 백엔드 응답 없음
+        description: 백엔드 지표를 2분 넘게 가져오지 못했습니다. 배포 직후라면 GitHub Actions 배포 로그부터, 아니면 맥미니에서 docker ps -a | grep donggree-backend 와 docker logs donggree-backend --tail 100 으로 확인하세요.
+  - eval_time: 10m
+    alertname: DonggreeEmailFailureRate
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 최근 5분 SMTP 발송 실패율 20% 초과 (완료 5건 이상)
+        description: 학교 이메일 인증 메일이 가지 않습니다. 대시보드 "SMTP 실패 원인별 건수" 에서 원인(인증·한도·연결)을 확인하세요. Gmail 일일 발송 한도 초과면 다음 날 풀립니다.
+  - eval_time: 10m
+    alertname: DonggreeEmailQueueFull
+    exp_alerts:
+    - exp_labels:
+        job: donggree-backend
+        severity: warning
+      exp_annotations:
+        summary: 학교 이메일 대기열 포화 지속
+        description: 새 인증 요청이 거절되고 있습니다. 대시보드 "대기열·전용 워커 점유" 와 "평균 대기시간" 에서 발송이 느린지 멈췄는지 확인하세요.
+  - eval_time: 10m
+    alertname: DonggreeEmailStalled
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: DonggreeServerErrors
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: 최근 5분 API 서버 오류율 5% 초과 (20건 이상)
+        description: 대시보드 "실패 엔드포인트 Top 10" 에서 어느 API 인지, "오류·경고 상세 원인" 로그에서 예외를 확인하세요. 배포 직후라면 직전 배포가 원인일 가능성이 큽니다.
+  - eval_time: 10m
+    alertname: DonggreeServerErrorBurst
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: DonggreeTranscriptQuality
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 최근 15분 성적표 품질 확인 비율 20% 초과 (10건 이상)
+        description: 성적표 형식이 바뀌었거나 파서가 놓치는 경우일 수 있습니다. 대시보드 "학점 차이·F 확인·과목 없음" 과 "성적표 품질 상세·기본값 대체 경고" 로그에서 어떤 품질 유형이 늘었는지 확인하세요.
+  - eval_time: 10m
+    alertname: DonggreeBackendRestarting
+    exp_alerts: []
+  - eval_time: 15m
+    alertname: DonggreeScrapeTargetDown
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: donggree_mail_queue_size{job="donggree-backend"}
+    values: 1+0x20
+  - series: donggree_mail_events_total{job="donggree-backend",action="failed"}
+    values: 0+0.1x20
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: DonggreeEmailFailureRate
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: DonggreeEmailStalled
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: donggree_mail_queue_size{job="donggree-backend"}
+    values: 1+0x20
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: DonggreeEmailStalled
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: 대기 중인 이메일 작업의 발송 결과 정체
+        description: 대기열에 메일이 있는데 5분 넘게 발송 결과가 없습니다. 발송 워커가 멈춘 상태일 수 있으니 "메일 작업별 상세 로그" 를 확인하고, 필요하면 백엔드를 재시작하세요.
+- interval: 30s
+  input_series:
+  - series: up{job="donggree-backend"}
+    values: 1 1 0 0 1 1 1 1 1 1 1 1
+  - series: process_start_time_seconds{job="donggree-backend"}
+    values: 100 100 _ _ 400 400 400 400 400 400 400 400
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: DonggreeBackendDown
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: DonggreeBackendRestarting
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: process_start_time_seconds{job="donggree-backend"}
+    values: 100x5 400x5 700x5
+  alert_rule_test:
+  - eval_time: 12m
+    alertname: DonggreeBackendRestarting
+    exp_alerts:
+    - exp_labels:
+        job: donggree-backend
+        severity: warning
+      exp_annotations:
+        summary: 백엔드가 30분 안에 여러 번 재시작됨
+        description: 최근 30분 재시작 2회. 배포를 연달아 한 것이 아니라면 docker inspect donggree-backend | grep OOMKilled 로 메모리 부족 종료 여부와 docker logs donggree-backend --tail 200 의 기동 오류를 확인하세요.
+- interval: 1m
+  input_series:
+  - series: pg_up{job="donggree-postgres",application="donggree"}
+    values: '0x15'
+  - series: up{job="donggree-postgres",application="donggree"}
+    values: '0x15'
+  - series: pg_up{job="postgres",db="postgres"}
+    values: '0x15'
+  - series: up{job="postgres",db="postgres"}
+    values: '0x15'
+  - series: up{job="mysql",db="mysql"}
+    values: '0x15'
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: DonggreeDatabaseDown
+    exp_alerts:
+    - exp_labels:
+        job: donggree-postgres
+        application: donggree
+        severity: critical
+      exp_annotations:
+        summary: PostgreSQL 연결 실패
+        description: 동그리 DB 서버에 연결하지 못합니다. 맥미니에서 docker ps -a 로 DB 컨테이너 상태와 docker logs <DB 컨테이너> --tail 100 을 확인하세요. 디스크가 가득 차면 DB 가 쓰기를 멈추므로 디스크 경보도 함께 보세요.
+  - eval_time: 5m
+    alertname: DonggreeScrapeTargetDown
+    exp_alerts: []
+  - eval_time: 12m
+    alertname: DonggreeScrapeTargetDown
+    exp_alerts:
+    - exp_labels:
+        job: donggree-postgres
+        application: donggree
+        severity: warning
+      exp_annotations:
+        summary: donggree-postgres 수집 10분 넘게 중단
+        description: 이 대상에 기대는 경보가 무감시 상태입니다. 맥미니에서 docker ps -a 로 해당 exporter 컨테이너 상태를 확인하고 docker logs 로 원인을 보세요.
+- interval: 1m
+  input_series: []
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: Watchdog
+    exp_alerts:
+    - exp_labels:
+        severity: none
+      exp_annotations:
+        summary: 경보 경로 정상(외부 다운 감지용 신호)
+        description: 디스코드로 보내지 않습니다. 이 신호가 끊기면 healthchecks.io 가 알립니다.
+- interval: 1m
+  input_series:
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="500",uri="/api/places"}
+    values: 0+1x20
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="200",uri="/actuator/prometheus"}
+    values: 0+4x20
+  - series: http_server_requests_seconds_count{job="folio-api",status="500",uri="/x"}
+    values: 0+50x20
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: DonggreeServerErrors
+    exp_alerts: []
+  - eval_time: 15m
+    alertname: DonggreeServerErrorBurst
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 최근 10분 API 5xx 10건
+        description: 요청이 적어 오류율 경보 조건(5분 20건)에 못 미치지만 서버 오류가 반복되고 있습니다. 대시보드 "실패 엔드포인트 Top 10" 과 "오류·경고 상세 원인" 로그를 확인하세요.
+- interval: 1m
+  input_series:
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="0.5"}
+    values: 0+0x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="2.0"}
+    values: 0+0x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="5.0"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="+Inf"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_count{job="donggree-backend",uri="/api/places"}
+    values: 0+6x30
+  alert_rule_test:
+  - eval_time: 8m
+    alertname: DonggreeSlowResponses
+    exp_alerts: []
+  - eval_time: 20m
+    alertname: DonggreeSlowResponses
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: API 응답 p95 2초 초과 10분 지속
+        description: 현재 p95 4.85초. 대시보드 "p95 응답시간 (엔드포인트별)" 에서 느린 API 를, Database 행의 커넥션 풀·"가장 느린 쿼리 Top 10" 에서 DB 원인을, 리소스 행에서 CPU 포화를 확인하세요.
+- interval: 1m
+  input_series:
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/users/me/reports",le="0.5"}
+    values: 0+0x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/users/me/reports",le="2.0"}
+    values: 0+0x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/users/me/reports",le="5.0"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/users/me/reports",le="+Inf"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_count{job="donggree-backend",uri="/api/users/me/reports"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="0.5"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="2.0"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="5.0"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="+Inf"}
+    values: 0+6x30
+  - series: http_server_requests_seconds_count{job="donggree-backend",uri="/api/places"}
+    values: 0+6x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: DonggreeSlowResponses
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="0.5"}
+    values: 0+0x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="2.0"}
+    values: 0+0x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="5.0"}
+    values: 0+1x30
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="+Inf"}
+    values: 0+1x30
+  - series: http_server_requests_seconds_count{job="donggree-backend",uri="/api/places"}
+    values: 0+1x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: DonggreeSlowResponses
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: logback_events_total{job="donggree-backend",level="error"}
+    values: 0+2x20
+  - series: logback_events_total{job="donggree-backend",level="warn"}
+    values: 0+50x20
+  - series: logback_events_total{job="folio-api",level="error"}
+    values: 0+50x20
+  - series: hikaricp_connections_timeout_total{job="donggree-backend",pool="HikariPool-1"}
+    values: 0x10 1x10
+  - series: hikaricp_connections_pending{job="donggree-backend",pool="HikariPool-1"}
+    values: 0x5 3x15
+  - series: tasks_scheduled_execution_seconds_count{job="donggree-backend",code_function="clearExpiredRequesterInfo",outcome="ERROR"}
+    values: 0x10 1x10
+  - series: tasks_scheduled_execution_seconds_count{job="donggree-backend",code_function="prepareTomorrow",outcome="SUCCESS"}
+    values: 0+1x20
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: DonggreeErrorLogBurst
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 최근 10분 ERROR 로그 20건
+        description: 대시보드 "오류·경고 상세 원인" 로그 패널에서 같은 예외가 반복되는지 확인하세요. 요청 ID 가 있으면 "요청 ID로 연결한 로그" 로 앞뒤 흐름을 봅니다.
+  - eval_time: 8m
+    alertname: DonggreeDbPoolTimeouts
+    exp_alerts: []
+  - eval_time: 12m
+    alertname: DonggreeDbPoolTimeouts
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: DB 커넥션 획득 시간 초과 발생
+        description: 최근 5분 1건. 커넥션 풀이 바닥났습니다. 대시보드 "HikariCP 커넥션 풀" 과 "가장 느린 쿼리 Top 10" 에서 커넥션을 오래 잡는 쿼리·트랜잭션을 찾으세요.
+  - eval_time: 8m
+    alertname: DonggreeDbPoolSaturated
+    exp_alerts: []
+  - eval_time: 12m
+    alertname: DonggreeDbPoolSaturated
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: DB 커넥션 대기 5분 넘게 지속
+        description: 커넥션을 기다리는 요청이 계속 있습니다. 대시보드 "HikariCP 커넥션 풀" 의 active·pending 과 "쿼리 시간 — 앱 관점" 을 확인하세요. 곧 시간 초과(critical)로 번질 수 있습니다.
+  - eval_time: 12m
+    alertname: DonggreeScheduledTaskFailed
+    exp_alerts:
+    - exp_labels:
+        code_function: clearExpiredRequesterInfo
+        severity: warning
+      exp_annotations:
+        summary: 예약 작업 clearExpiredRequesterInfo 실패
+        description: 최근 30분 실패 1회. 대시보드 "오류·경고 상세 원인" 로그에서 해당 작업의 예외를 확인하세요. 다음 실행에서 자동으로 다시 시도하므로, 반복되는지부터 봅니다.
+- interval: 1m
+  input_series:
+  - series: disk_free_bytes{job="donggree-backend",path="/app/."}
+    values: 10x30
+  - series: disk_total_bytes{job="donggree-backend",path="/app/."}
+    values: 100x30
+  - series: jvm_gc_live_data_size_bytes{job="donggree-backend"}
+    values: 95x30
+  - series: jvm_gc_max_data_size_bytes{job="donggree-backend"}
+    values: 100x30
+  - series: pg_stat_database_numbackends{job="donggree-postgres",application="donggree",datname="donggree"}
+    values: 85x30
+  - series: pg_stat_database_numbackends{job="donggree-postgres",application="donggree",datname="postgres"}
+    values: 1x30
+  - series: pg_settings_max_connections{job="donggree-postgres",application="donggree"}
+    values: 100x30
+  - series: pg_stat_database_numbackends{job="postgres",datname="donggree"}
+    values: 85x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: DonggreeDiskSpaceLow
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 도커 디스크 여유 15% 미만
+        description: 현재 여유 10%. 맥미니에서 docker system df 로 사용량을 보고 docker image prune -a 로 쓰지 않는 이미지를 정리하세요. 다 차면 DB 쓰기와 배포가 실패합니다.
+  - eval_time: 20m
+    alertname: DonggreeDiskSpaceCritical
+    exp_alerts: []
+  - eval_time: 20m
+    alertname: DonggreeJvmHeapHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: GC 후에도 JVM 힙 90% 이상 사용
+        description: 현재 95%. 메모리 누수나 큰 조회가 의심됩니다. 대시보드 "JVM Heap" 과 "GC Pause" 를 확인하고, 계속 오르면 재시작 전에 docker exec donggree-backend jcmd 1 GC.heap_info 로 상태를 남기세요.
+  - eval_time: 20m
+    alertname: DonggreeDbConnectionsHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: PostgreSQL 커넥션 80% 이상 사용
+        description: 현재 86%(DB 서버 전체 기준). 다 차면 앱·exporter 모두 DB 에 붙지 못합니다. 대시보드 "DB 커넥션 수 (Postgres)" 를 보고, 다른 서비스나 로컬 DB 툴 접속이 몰렸는지 확인하세요.
+- interval: 1m
+  input_series:
+  - series: disk_free_bytes{job="donggree-backend",path="/app/."}
+    values: 3x30
+  - series: disk_total_bytes{job="donggree-backend",path="/app/."}
+    values: 100x30
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: DonggreeDiskSpaceCritical
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: 도커 디스크 여유 5% 미만
+        description: 현재 여유 3%. 곧 DB 가 쓰기를 멈춥니다. 지금 docker image prune -a 와 docker builder prune 으로 공간을 확보하세요. Docker Desktop 이면 설정의 디스크 용량 상한도 확인하세요.
+  - eval_time: 20m
+    alertname: DonggreeDiskSpaceLow
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 도커 디스크 여유 15% 미만
+        description: 현재 여유 3%. 맥미니에서 docker system df 로 사용량을 보고 docker image prune -a 로 쓰지 않는 이미지를 정리하세요. 다 차면 DB 쓰기와 배포가 실패합니다.
+- interval: 1m
+  input_series:
+  - series: grafana_alerting_rule_evaluation_failures_total{job="grafana"}
+    values: 0x5 1x10
+  alert_rule_test:
+  - eval_time: 8m
+    alertname: DonggreeRuleEvaluationFailing
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 경보 규칙 판정 실패
+        description: 일부 경보가 판정되지 않고 있습니다. Grafana 의 Alerting → Alert rules 에서 Donggree 폴더의 오류 상태 규칙을 확인하세요.
