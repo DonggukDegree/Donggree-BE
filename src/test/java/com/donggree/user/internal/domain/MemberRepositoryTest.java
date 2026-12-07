@@ -89,6 +89,50 @@ class MemberRepositoryTest {
         assertThat(result.get().isDeleted()).isTrue();
     }
 
+    @Test
+    void 탈퇴_1년이_지난_회원만_카카오_회원번호를_비식별_값으로_바꾼다() {
+        Member old = memberRepository.save(Member.registerKakaoMember("kakao-old", "old@example.com"));
+        Member recent = memberRepository.save(Member.registerKakaoMember("kakao-recent", "recent@example.com"));
+        Member active = memberRepository.save(Member.registerKakaoMember("kakao-active", "active@example.com"));
+        old.withdraw();
+        recent.withdraw();
+        memberRepository.flush();
+        LocalDateTime now = LocalDateTime.now();
+        entityManager
+                .createNativeQuery("UPDATE member SET deleted_at = :deletedAt WHERE id = :id")
+                .setParameter("deletedAt", now.minusYears(1).minusDays(1))
+                .setParameter("id", old.getId())
+                .executeUpdate();
+        entityManager.clear();
+
+        int changed = memberRepository.anonymizeOauthIdsWithdrawnBefore(now.minusYears(1));
+        int again = memberRepository.anonymizeOauthIdsWithdrawnBefore(now.minusYears(1));
+        entityManager.clear();
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(memberRepository.findByOauthIdIncludingDeleted("kakao-old")).isEmpty();
+        assertThat(memberRepository.findByOauthIdIncludingDeleted(Member.WITHDRAWN_OAUTH_ID_PREFIX + old.getId()))
+                .isPresent();
+        assertThat(memberRepository.findByOauthIdIncludingDeleted("kakao-recent"))
+                .isPresent();
+        assertThat(memberRepository.findByOauthId("kakao-active")).isPresent();
+        assertThat(active.getId()).isNotNull();
+    }
+
+    @Test
+    void 탈퇴하면_이메일이_비워진_채로_저장된다() {
+        Member member = memberRepository.save(Member.registerKakaoMember("kakao-gone", "gone@example.com"));
+        member.withdraw();
+        memberRepository.flush();
+        entityManager.clear();
+
+        var found = memberRepository.findByOauthIdIncludingDeleted("kakao-gone");
+
+        assertThat(found).isPresent();
+        assertThat(found.get().getEmail()).isNull();
+    }
+
     @Autowired
     private MemberSuspensionRepository suspensionRepository;
 

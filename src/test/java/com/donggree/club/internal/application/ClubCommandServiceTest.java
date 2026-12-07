@@ -50,8 +50,10 @@ class ClubCommandServiceTest {
     private final ClubEditorRepository editors = mock(ClubEditorRepository.class);
     private final UserLookupService users = mock(UserLookupService.class);
     private final ClubPhotoBinder photos = mock(ClubPhotoBinder.class);
+    private final org.springframework.context.ApplicationEventPublisher events =
+            mock(org.springframework.context.ApplicationEventPublisher.class);
     private final ClubCommandService service =
-            new ClubCommandService(clubs, recruitments, requests, editors, users, photos, () -> NOW);
+            new ClubCommandService(clubs, recruitments, requests, editors, users, photos, () -> NOW, events);
 
     private Club club;
 
@@ -81,6 +83,10 @@ class ClubCommandServiceTest {
         assertThat(saved.getAfter().photos()).isEqualTo(new ClubPhotos(List.of(11L, 12L), 12L));
         verify(photos).requireUsable(MEMBER, null, saved.getAfter().photos());
         assertThat(saved.getRequesterContact()).isEqualTo("dongle@dgu.ac.kr");
+        // 운영 알림 이벤트에는 요청 종류·동아리 이름·요청 ID만 담고 요청자 정보는 담지 않는다.
+        verify(events)
+                .publishEvent(new com.donggree.club.internal.application.event.ClubRequestSubmittedEvent(
+                        saved.getId(), ClubRequestType.REGISTER, "별자리 탐험대"));
     }
 
     @Test
@@ -121,6 +127,8 @@ class ClubCommandServiceTest {
         assertThat(club.getInfoUpdatedAt()).isEqualTo(NOW);
         verify(photos).bind(1L, new ClubPhotos(List.of(11L, 12L), 12L));
         verify(requests, never()).saveAndFlush(any());
+        // 바로 반영은 승인 요청이 아니라 운영 알림을 보내지 않는다.
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -132,6 +140,9 @@ class ClubCommandServiceTest {
         assertThat(saved.getBefore().profile().name()).isEqualTo("소리마루");
         assertThat(saved.getAfter().profile().name()).isEqualTo("소리마루 밴드");
         assertThat(club.getName()).isEqualTo("소리마루");
+        verify(events)
+                .publishEvent(new com.donggree.club.internal.application.event.ClubRequestSubmittedEvent(
+                        saved.getId(), ClubRequestType.EDIT, "소리마루"));
     }
 
     @Test
