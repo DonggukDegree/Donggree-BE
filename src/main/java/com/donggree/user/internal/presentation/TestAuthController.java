@@ -35,7 +35,7 @@ public class TestAuthController {
         Member member = memberRepository
                 .findByOauthIdIncludingDeleted(oauthId)
                 .map(m -> {
-                    if (m.isDeleted()) m.reactivate();
+                    if (m.isDeleted()) m.reactivate(targetEmail);
                     return m;
                 })
                 .orElseGet(() -> memberRepository.save(Member.registerKakaoMember(oauthId, targetEmail)));

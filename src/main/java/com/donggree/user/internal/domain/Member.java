@@ -40,9 +40,11 @@ public class Member extends BaseEntity {
     @Column(length = 8)
     private String nickname;
 
-    @Column(nullable = false, length = 50)
+    /** 카카오 계정 이메일. 탈퇴 시 비우고, 1년 안에 같은 카카오로 돌아오면 다시 채운다. */
+    @Column(length = 50)
     private String email;
 
+    /** 카카오 회원번호. 탈퇴 후 1년간 재가입 시 정지 유지를 위해 보관하고, 이후 {@link #WITHDRAWN_OAUTH_ID_PREFIX} 값으로 바꾼다. */
     @Column(name = "oauth_id", nullable = false, unique = true, length = 255)
     private String oauthId;
 
@@ -79,6 +81,9 @@ public class Member extends BaseEntity {
     /** 교직원 승인 시각. 승인 전(null)인 교직원은 외부인과 같은 권한이다. */
     @Column(name = "staff_approved_at")
     private LocalDateTime staffApprovedAt;
+
+    /** 탈퇴 1년이 지나 파기한 카카오 회원번호 자리에 넣는 값의 접두사. 뒤에 회원 ID를 붙여 unique를 지킨다. */
+    public static final String WITHDRAWN_OAUTH_ID_PREFIX = "withdrawn:";
 
     private Member(String oauthId, String email) {
         this.oauthId = requireText(oauthId, "oauthId", 255);
@@ -226,8 +231,9 @@ public class Member extends BaseEntity {
 
     /**
      * 회원 탈퇴를 처리한다.
-     * deletedAt을 현재 시각으로 기록하고, refreshToken과 studentId를 초기화한다.
-     * studentId를 null로 초기화하여 unique 제약 충돌을 방지한다.
+     * deletedAt을 현재 시각으로 기록하고, 이름·닉네임·이메일·프로필·학번·학교 이메일·본인 인증을 즉시 비운다.
+     * studentId를 null로 초기화하여 unique 제약 충돌도 방지한다.
+     * 카카오 회원번호와 정지 종료 시각은 재가입을 통한 정지 회피를 막기 위해 남긴다(1년 뒤 회원번호 파기).
      * 회원 유형·온보딩·교직원 승인도 초기화한다. 관리자 지정(SUPER_ADMIN)은 회원 유형이 아니므로 유지한다.
      * 이미 탈퇴한 회원이면 {@link IllegalStateException}을 던진다.
      */
@@ -238,6 +244,11 @@ public class Member extends BaseEntity {
         this.deletedAt = LocalDateTime.now();
         this.refreshToken = null;
         this.studentId = null;
+        this.name = null;
+        this.nickname = null;
+        this.email = null;
+        this.profileUrl = null;
+        this.identityVerified = false;
         this.schoolEmail = null;
         this.schoolEmailVerifiedAt = null;
         resetMemberType();
@@ -246,12 +257,14 @@ public class Member extends BaseEntity {
     /**
      * 탈퇴한 회원을 재활성화한다.
      * deletedAt을 해제하고 프로필 정보를 초기 상태로 복원하여 온보딩부터 다시 시작하도록 한다.
+     * 탈퇴 때 비운 이메일은 카카오에서 다시 받은 값으로 채운다.
      * 활성 상태의 회원에게 호출하면 {@link IllegalStateException}을 던진다.
      */
-    public void reactivate() {
+    public void reactivate(String email) {
         if (!isDeleted()) {
             throw new IllegalStateException("탈퇴하지 않은 회원은 재활성화할 수 없습니다.");
         }
+        this.email = requireText(email, "email", 50);
         this.deletedAt = null;
         this.studentId = null;
         this.name = null;

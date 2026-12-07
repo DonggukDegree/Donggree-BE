@@ -18,6 +18,14 @@ public interface UserLookupService {
     WriteAccess findWriteAccess(Long memberId);
 
     /**
+     * 동국대 학생(SUPER_ADMIN 포함)이면서 PDF 본인인증 또는 학교 이메일 인증을 완료한 회원인지 확인한다(동아리 쓰기 권한).
+     * 교직원(승인 여부 무관)·외부인은 동아리를 읽기만 하므로 false다. 회원이 없거나 탈퇴한 경우 false를 반환한다.
+     *
+     * @param memberId 확인할 회원 ID
+     */
+    boolean isStudentVerified(Long memberId);
+
+    /**
      * 온보딩을 마친 동국대 학생(SUPER_ADMIN 포함)인지 확인한다. 회원이 없거나 탈퇴한 경우 false를 반환한다.
      *
      * @param memberId 확인할 회원 ID

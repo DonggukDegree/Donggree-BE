@@ -22,6 +22,15 @@ spring:
   sql:
     init:
       mode: never
+  # 동아리 사진은 5MB까지 받는다(성적표 PDF 업로드도 같은 상한을 쓴다).
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  # 모듈 간 이벤트는 처리가 끝나면 기록을 바로 지운다(회원 ID가 담겨 있어 쌓아 두지 않는다). 실패한 기록은 남아 재처리한다.
+  modulith:
+    events:
+      completion-mode: delete
   jpa:
     open-in-view: false
     hibernate:
@@ -71,6 +80,9 @@ app:
   staff-notification:
     # 비우면 교직원 승인 요청 디스코드 알림을 보내지 않는다.
     discord-webhook-url: ${DISCORD_STAFF_WEBHOOK_URL:}
+  club-notification:
+    # 비우면 동아리 요청(신규 등록·정보 수정·모집) 디스코드 알림을 보내지 않는다.
+    discord-webhook-url: ${DISCORD_CLUB_WEBHOOK_URL:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
   sitemap:
@@ -105,3 +117,16 @@ springdoc:
     # 태그를 알파벳순 정렬해 동일 접두어("Admin · ")끼리 한곳에 모이게 한다. (기본은 스캔 순서라 흩어짐)
     tags-sorter: alpha
     operations-sorter: method
+
+# 동아리·배너 사진 저장소. disk(기본, 로컬·홈서버 디스크) 또는 r2(Cloudflare R2).
+# 사진 주소는 public-url 뒤에 저장 이름을 붙인다. R2는 버킷에 연결한 공개 도메인(https://.../)을 넣는다.
+club:
+  image:
+    storage: ${CLUB_IMAGE_STORAGE:disk}
+    dir: ${CLUB_IMAGE_DIR:./data/club-images}
+    public-url: ${CLUB_IMAGE_PUBLIC_URL:/api/clubs/images/}
+    r2:
+      endpoint: ${CLUB_R2_ENDPOINT:}
+      bucket: ${CLUB_R2_BUCKET:}
+      access-key-id: ${CLUB_R2_ACCESS_KEY_ID:}
+      secret-access-key: ${CLUB_R2_SECRET_ACCESS_KEY:}

@@ -34,6 +34,15 @@ public class UserLookupServiceImpl implements UserLookupService {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean isStudentVerified(Long memberId) {
+        return memberRepository
+                .findById(memberId)
+                .map(member -> member.isDonggukStudent() && member.isStudentVerified())
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isDonggukStudent(Long memberId) {
         return memberRepository.findById(memberId).map(Member::isDonggukStudent).orElse(false);
     }

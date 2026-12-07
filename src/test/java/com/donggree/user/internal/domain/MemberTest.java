@@ -130,6 +130,23 @@ class MemberTest {
     }
 
     @Test
+    void 탈퇴하면_이름_닉네임_이메일_본인인증을_즉시_비우고_카카오_회원번호는_남긴다() {
+        Member member = createMember();
+        member.completeOnboarding(MemberType.STUDENT, "2023123456", "하승연", LocalDateTime.now());
+        member.verifyIdentity();
+        String oauthId = member.getOauthId();
+
+        member.withdraw();
+
+        assertThat(member.getName()).isNull();
+        assertThat(member.getNickname()).isNull();
+        assertThat(member.getEmail()).isNull();
+        assertThat(member.getProfileUrl()).isNull();
+        assertThat(member.isIdentityVerified()).isFalse();
+        assertThat(member.getOauthId()).isEqualTo(oauthId);
+    }
+
+    @Test
     void 이미_탈퇴한_회원이_다시_탈퇴하면_예외가_발생한다() {
         Member member = createMember();
         member.withdraw();
@@ -146,8 +163,9 @@ class MemberTest {
         member.verifyIdentity();
         member.withdraw();
 
-        member.reactivate();
+        member.reactivate("again@kakao.com");
 
+        assertThat(member.getEmail()).isEqualTo("again@kakao.com");
         assertThat(member.getDeletedAt()).isNull();
         assertThat(member.isDeleted()).isFalse();
         assertThat(member.getStudentId()).isNull();
@@ -162,7 +180,7 @@ class MemberTest {
         Member member = createMember();
         member.completeOnboarding(MemberType.STUDENT, "2023123456", "하승연", LocalDateTime.now());
         member.withdraw();
-        member.reactivate();
+        member.reactivate("again@kakao.com");
 
         assertThat(member.hasCompletedOnboarding()).isFalse();
 
@@ -177,7 +195,7 @@ class MemberTest {
     void 활성_상태의_회원을_재활성화하면_예외가_발생한다() {
         Member member = createMember();
 
-        assertThatThrownBy(member::reactivate).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> member.reactivate("again@kakao.com")).isInstanceOf(IllegalStateException.class);
     }
 
     // --- 회원 유형 ---

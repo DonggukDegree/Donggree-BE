@@ -56,7 +56,7 @@ class MemberSuspensionTest {
         assertThat(member.getRefreshToken()).isNull();
 
         member.withdraw();
-        member.reactivate();
+        member.reactivate("again@kakao.com");
         assertThat(member.getSuspendedUntil()).isEqualTo(NOW.plusDays(3));
 
         member.liftSuspension();

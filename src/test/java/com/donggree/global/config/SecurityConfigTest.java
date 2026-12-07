@@ -156,6 +156,33 @@ class SecurityConfigTest {
     private com.donggree.mystery.internal.application.MysteryCommandService mysteryCommandService;
 
     @MockitoBean
+    private com.donggree.club.internal.application.ClubQueryService clubQueryService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.ClubCommandService clubCommandService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.ClubRequestQueryService clubRequestQueryService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.admin.AdminClubQueryService adminClubQueryService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.admin.AdminClubCommandService adminClubCommandService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.ClubBannerQueryService clubBannerQueryService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.ClubFavoriteService clubFavoriteService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.ClubImageService clubImageService;
+
+    @MockitoBean
+    private com.donggree.club.internal.application.admin.AdminClubBannerCommandService adminClubBannerCommandService;
+
+    @MockitoBean
     private com.donggree.mystery.internal.application.MysteryGuestService mysteryGuestService;
 
     @MockitoBean
@@ -561,6 +588,51 @@ class SecurityConfigTest {
     }
 
     @Test
+    void 동아리_목록_배너_상세_사이트맵은_비로그인도_조회하고_찜_요청_쓰기는_로그인이_필요하다() throws Exception {
+        given(clubQueryService.getClubs(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.donggree.club.internal.application.readmodel.ClubPageReadModel(
+                        java.util.List.of(), null, 0));
+        mockMvc.perform(get("/api/clubs")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/clubs").header("Authorization", "Bearer invalid.token.value"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/clubs/banners")).andExpect(status().isOk());
+        // 비로그인도 상세까지 도달한다(없는 동아리라 404, 인증 거부 401이 아님).
+        given(clubQueryService.getClub(org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq(1L)))
+                .willThrow(new com.donggree.global.apiPayload.exception.GeneralException(
+                        com.donggree.club.internal.application.exception.ClubErrorCode.CLUB_NOT_FOUND));
+        mockMvc.perform(get("/api/clubs/1")).andExpect(status().isNotFound());
+        // 비로그인 상세는 회원 ID 없이 조회해 운영진 정보를 가린다.
+        org.mockito.Mockito.verify(clubQueryService)
+                .getClub(org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq(1L));
+        given(clubQueryService.getSitemapEntries()).willReturn(java.util.List.of());
+        mockMvc.perform(get("/api/sitemap/clubs.xml")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/sitemap/clubs.xml")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/clubs/favorites")).andExpect(status().isUnauthorized());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/clubs/1/favorite"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/clubs/me/requests")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/clubs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/clubs").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isOk());
+        verifyNoInteractions(clubCommandService);
+        given(clubImageService.load("3f2b6c1e-5d4a-4b7e-9a1c-2e8f0d6b7c9a.webp"))
+                .willReturn(new com.donggree.club.internal.application.readmodel.ClubImageFile(
+                        "image/webp", new byte[] {1}));
+        mockMvc.perform(get("/api/clubs/images/3f2b6c1e-5d4a-4b7e-9a1c-2e8f0d6b7c9a.webp"))
+                .andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/clubs/images")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/admin/clubs/requests/1/approve").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/clubs/requests/1/approve").header("Authorization", bearer("ADMIN")))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(adminClubCommandService).approve(1L);
+    }
+
+    @Test
     void 내_포인트_API는_로그인이_필요하다() throws Exception {
         mockMvc.perform(get("/api/points/me")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/points/me/histories")).andExpect(status().isUnauthorized());
@@ -667,6 +739,112 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/protected").header("Authorization", bearer(role)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void 승인된_교직원은_과목_졸업요건_조회_FAQ_작성_수정_PDF_테스트만_쓴다() throws Exception {
+        given(memberAccessGuard.isApprovedStaff(1L)).willReturn(true);
+        for (String uri : new String[] {
+            "/api/admin/course-classifications",
+            "/api/admin/area-types",
+            "/api/admin/colleges",
+            "/api/admin/departments",
+            "/api/admin/rule-types",
+            "/api/admin/graduation-rules",
+            "/api/admin/requirement-sets"
+        }) {
+            mockMvc.perform(get(uri).header("Authorization", bearer("STAFF"))).andExpect(status().isOk());
+        }
+        String faq = "{\"tag\":\"SERVICE\",\"title\":\"제목\",\"content\":\"본문\"}";
+        mockMvc.perform(post("/api/admin/faqs")
+                        .header("Authorization", bearer("STAFF"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(faq))
+                .andExpect(status().isOk());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/faqs/3")
+                        .header("Authorization", bearer("STAFF"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(faq))
+                .andExpect(status().isOk());
+        given(graduationQueryService.preview(any()))
+                .willReturn(new com.donggree.graduation.internal.application.readmodel.ReportPreviewReadModel(
+                        new com.donggree.graduation.internal.application.readmodel.GraduationReportReadModel(
+                                new com.donggree.graduation.internal.application.readmodel.GraduationReportReadModel
+                                        .Summary(0, 0, 130, 130, java.math.BigDecimal.ZERO, false, java.util.List.of()),
+                                java.util.List.of(),
+                                false,
+                                null),
+                        java.util.Map.of()));
+        mockMvc.perform(multipart("/api/admin/reports/preview")
+                        .file("file", new byte[] {1})
+                        .header("Authorization", bearer("STAFF")))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(faqCommandService).create(any());
+        org.mockito.Mockito.verify(faqCommandService).update(org.mockito.ArgumentMatchers.eq(3L), any());
+    }
+
+    @Test
+    void 승인된_교직원도_저장_FAQ_삭제_신고_회원_동아리_관리는_쓸_수_없다() throws Exception {
+        given(memberAccessGuard.isApprovedStaff(1L)).willReturn(true);
+        String staff = bearer("STAFF");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/admin/faqs/3")
+                        .header("Authorization", staff))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                "/api/admin/course-classifications")
+                        .header("Authorization", staff)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                "/api/admin/graduation-rules")
+                        .header("Authorization", staff)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/requirement-sets")
+                        .header("Authorization", staff)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+        for (String uri : new String[] {
+            "/api/admin/reports/places",
+            "/api/admin/reports/reviews",
+            "/api/admin/members",
+            "/api/admin/clubs",
+            "/api/admin/places"
+        }) {
+            mockMvc.perform(get(uri).header("Authorization", staff)).andExpect(status().isForbidden());
+        }
+        org.mockito.Mockito.verifyNoInteractions(
+                faqCommandService, adminReportQueryService, adminMemberService, adminClubQueryService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"STAFF", "EXTERNAL", "STUDENT"})
+    void 승인_전_교직원과_외부인_학생은_교직원에게_연_관리자_기능도_쓸_수_없다(String role) throws Exception {
+        given(memberAccessGuard.isApprovedStaff(1L)).willReturn(false);
+        mockMvc.perform(get("/api/admin/course-classifications").header("Authorization", bearer(role)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/faqs")
+                        .header("Authorization", bearer(role))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tag\":\"SERVICE\",\"title\":\"제목\",\"content\":\"본문\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(multipart("/api/admin/reports/preview")
+                        .file("file", new byte[] {1})
+                        .header("Authorization", bearer(role)))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(faqCommandService, transcriptPreviewService);
+    }
+
+    @Test
+    void 교직원_승인_표시가_있어도_학생_외부인_토큰은_교직원으로_보지_않는다() throws Exception {
+        given(memberAccessGuard.isApprovedStaff(1L)).willReturn(true);
+        mockMvc.perform(get("/api/admin/course-classifications").header("Authorization", bearer("EXTERNAL")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/course-classifications").header("Authorization", bearerWithoutRole()))
+                .andExpect(status().isForbidden());
     }
 
     @Test

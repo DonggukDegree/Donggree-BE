@@ -151,6 +151,26 @@ class UserModerationServiceImplTest {
     }
 
     @Test
+    void 관리자_화면_접근은_승인된_교직원만_교직원으로_인정한다() {
+        Member approved = Member.registerKakaoMember("oauth-staff", "staff@example.invalid");
+        approved.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
+        approved.approveStaff(LocalDateTime.now());
+        Member pending = Member.registerKakaoMember("oauth-pending", "pending@example.invalid");
+        pending.completeOnboarding(MemberType.STAFF, null, "이교수", LocalDateTime.now());
+        member.completeOnboarding(MemberType.STUDENT, "2026000001", "학생", LocalDateTime.now());
+        given(memberRepository.findById(8L)).willReturn(Optional.of(approved));
+        given(memberRepository.findById(9L)).willReturn(Optional.of(pending));
+        given(memberRepository.findById(7L)).willReturn(Optional.of(member));
+        given(memberRepository.findById(10L)).willReturn(Optional.empty());
+
+        assertThat(service.isApprovedStaff(8L)).isTrue();
+        assertThat(service.isApprovedStaff(9L)).isFalse();
+        assertThat(service.isApprovedStaff(7L)).isFalse();
+        assertThat(service.isApprovedStaff(10L)).isFalse();
+        assertThat(service.isApprovedStaff(null)).isFalse();
+    }
+
+    @Test
     void 관리자_회원_정보에_교직원_승인_여부를_담는다() {
         Member staff = Member.registerKakaoMember("oauth-staff", "staff@example.invalid");
         ReflectionTestUtils.setField(staff, "id", 8L);

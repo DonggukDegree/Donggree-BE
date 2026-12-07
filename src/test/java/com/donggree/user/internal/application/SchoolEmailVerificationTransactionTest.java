@@ -284,7 +284,7 @@ class SchoolEmailVerificationTransactionTest {
         Member deleted = members.findByOauthIdIncludingDeleted(oauthId).orElseThrow();
         assertThat(deleted.getSchoolEmail()).isNull();
         assertThat(deleted.getSchoolEmailVerifiedAt()).isNull();
-        deleted.reactivate();
+        deleted.reactivate("again@kakao.com");
         assertThat(deleted.isSchoolEmailVerified()).isFalse();
     }
 

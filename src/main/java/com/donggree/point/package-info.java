@@ -10,6 +10,7 @@
             "graduation :: event",
             "mystery :: event",
             "fence :: event",
+            "club :: event",
             "user :: event"
         })
 package com.donggree.point;
