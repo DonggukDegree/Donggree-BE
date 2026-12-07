@@ -82,6 +82,7 @@ services:
       # 운영 알림 디스코드 웹훅. 비우면 알림을 보내지 않는다.
       DISCORD_REPORT_WEBHOOK_URL: ${DISCORD_REPORT_WEBHOOK_URL:-}
       DISCORD_STAFF_WEBHOOK_URL: ${DISCORD_STAFF_WEBHOOK_URL:-}
+      DISCORD_CLUB_WEBHOOK_URL: ${DISCORD_CLUB_WEBHOOK_URL:-}
       # 동아리·배너 사진 저장소. .env에서 r2와 R2 값을 넣으면 Cloudflare R2에 저장하고 공개 도메인으로 직접 내려준다.
       # 기본 disk는 아래 볼륨에 저장한다(R2 설정 전 대비). r2인데 R2 값이 비면 앱이 뜨지 않는다.
       CLUB_IMAGE_STORAGE: ${CLUB_IMAGE_STORAGE:-disk}

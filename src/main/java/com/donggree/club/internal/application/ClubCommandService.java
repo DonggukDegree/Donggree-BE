@@ -3,6 +3,7 @@ package com.donggree.club.internal.application;
 import com.donggree.club.internal.application.command.ClubSaveCommand;
 import com.donggree.club.internal.application.command.ClubSaveResult;
 import com.donggree.club.internal.application.command.RecruitmentSaveCommand;
+import com.donggree.club.internal.application.event.ClubRequestSubmittedEvent;
 import com.donggree.club.internal.application.exception.ClubErrorCode;
 import com.donggree.club.internal.domain.Club;
 import com.donggree.club.internal.domain.ClubEditorRepository;
@@ -22,6 +23,7 @@ import com.donggree.user.UserLookupService;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -44,6 +46,7 @@ public class ClubCommandService {
     private final UserLookupService userLookupService;
     private final ClubPhotoBinder photoBinder;
     private final ClubClock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public ClubSaveResult register(Long memberId, ClubSaveCommand command) {
@@ -140,6 +143,9 @@ public class ClubCommandService {
         } catch (DataIntegrityViolationException exception) {
             throw new GeneralException(ClubErrorCode.DUPLICATE_PENDING);
         }
+        // 커밋 뒤 운영 알림(디스코드). 요청자 개인정보는 싣지 않는다.
+        eventPublisher.publishEvent(
+                new ClubRequestSubmittedEvent(request.getId(), request.getType(), request.getClubName()));
     }
 
     private ClubRequest takeForResubmit(Long memberId, Long requestId, ClubRequestType... types) {
