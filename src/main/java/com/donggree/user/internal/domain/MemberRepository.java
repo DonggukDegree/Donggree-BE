@@ -1,9 +1,11 @@
 package com.donggree.user.internal.domain;
 
 import jakarta.persistence.LockModeType;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -52,4 +54,19 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     @Query(value = "SELECT * FROM member WHERE oauth_id = :oauthId", nativeQuery = true)
     Optional<Member> findByOauthIdIncludingDeleted(@Param("oauthId") String oauthId);
+
+    /**
+     * 탈퇴 시각이 cutoff 이전인 회원의 카카오 회원번호를 비식별 값(접두사 + 회원 ID)으로 바꾼다.
+     * 이후 같은 카카오 계정은 새 회원으로 가입하며, 남은 신고·정지 기록은 누구의 것인지 알 수 없게 된다.
+     * 탈퇴 회원은 삭제 제외 조건(@SQLRestriction)에 걸리므로 네이티브 쿼리를 쓴다.
+     *
+     * @return 바꾼 회원 수
+     */
+    @Modifying
+    @Query(
+            value = "UPDATE member SET oauth_id = '" + Member.WITHDRAWN_OAUTH_ID_PREFIX + "' || id"
+                    + " WHERE deleted_at IS NOT NULL AND deleted_at < :cutoff"
+                    + " AND oauth_id NOT LIKE '" + Member.WITHDRAWN_OAUTH_ID_PREFIX + "%'",
+            nativeQuery = true)
+    int anonymizeOauthIdsWithdrawnBefore(@Param("cutoff") LocalDateTime cutoff);
 }

@@ -31,7 +31,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 동아리 쇼핑 API. 경로 전체가 로그인 필요이며, 쓰기의 학생 인증·직접 수정 권한은 응용 서비스가 검증한다. */
+/**
+ * 동아리 쇼핑 API. 목록·배너·상세 조회는 비로그인에게도 공개하고(SecurityConfig, 상세의 운영진 정보는 로그인 회원만),
+ * 찜·요청·쓰기는 로그인이 필요하다.
+ * 쓰기의 학생 인증(교직원·외부인은 읽기만)·직접 수정 권한은 응용 서비스가 검증한다.
+ */
 @RestController
 @RequestMapping("/api/clubs")
 @RequiredArgsConstructor
@@ -89,8 +93,10 @@ public class ClubController {
         return ApiResponse.onSuccess(GeneralSuccessCode.OK);
     }
 
+    /** 비로그인도 조회한다(동아리별 검색 주소). 운영진 정보는 로그인 회원에게만 준다. */
     @GetMapping("/{clubId}")
-    public ApiResponse<ClubDetailResponse> getClub(@LoginMemberId Long memberId, @PathVariable Long clubId) {
+    public ApiResponse<ClubDetailResponse> getClub(
+            @LoginMemberId(required = false) Long memberId, @PathVariable Long clubId) {
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK, ClubDetailResponse.from(clubQueryService.getClub(memberId, clubId)));
     }

@@ -27,6 +27,10 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
+  # 모듈 간 이벤트는 처리가 끝나면 기록을 바로 지운다(회원 ID가 담겨 있어 쌓아 두지 않는다). 실패한 기록은 남아 재처리한다.
+  modulith:
+    events:
+      completion-mode: delete
   jpa:
     open-in-view: false
     hibernate:
@@ -76,6 +80,9 @@ app:
   staff-notification:
     # 비우면 교직원 승인 요청 디스코드 알림을 보내지 않는다.
     discord-webhook-url: ${DISCORD_STAFF_WEBHOOK_URL:}
+  club-notification:
+    # 비우면 동아리 요청(신규 등록·정보 수정·모집) 디스코드 알림을 보내지 않는다.
+    discord-webhook-url: ${DISCORD_CLUB_WEBHOOK_URL:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
   sitemap:

@@ -45,7 +45,7 @@ class SchemaMappingTest extends MigrationDatabase {
                                     .current()
                                     .getVersion()
                                     .getVersion())
-                            .isEqualTo("20");
+                            .isEqualTo("21");
                 });
     }
 
@@ -117,6 +117,52 @@ class SchemaMappingTest extends MigrationDatabase {
                 INSERT INTO public.point_history (member_id, reason, amount, target_id, created_at)
                 VALUES (2, 'FENCE_SOLVED', 10, 20261203, now()), (2, 'CLUB_FIRST_REGISTRATION', 500, 7, now());
                 """);
+    }
+
+    @Test
+    void V21은_탈퇴_회원의_최근_수강_내역만_익명_기록으로_옮기고_성적표를_지운다() throws Exception {
+        Flyway.configure()
+                .configuration(flyway().getConfiguration())
+                .target("20")
+                .load()
+                .migrate();
+        execute(
+                """
+                INSERT INTO public.member (id, created_at, updated_at, email, identity_verified, oauth_id, role, deleted_at)
+                VALUES (901, now(), now(), 'gone@example.invalid', false, 'migration-gone', 'STUDENT', now()),
+                       (902, now(), now(), 'stay@example.invalid', false, 'migration-stay', 'STUDENT', NULL);
+                INSERT INTO public.transcript (id, created_at, updated_at, academic_status, admission_year,
+                    completed_semesters, engineering_certified, english_course_target, global_talent_track,
+                    gpa, member_id, raw_data, selective_completion, thesis_status, total_credits, is_transfer,
+                    department_id, deleted_at)
+                VALUES (801, now(), now(), '재학', 2022, 0, false, false, false, 3.1, 901, '{}', false, false, 0, false, 7, now()),
+                       (802, now(), now(), '재학', 2022, 0, false, false, false, 3.2, 901, '{}', false, false, 0, false, 7, NULL),
+                       (803, now(), now(), '재학', 2024, 0, false, false, false, 4.0, 902, '{}', false, false, 0, false, 8, NULL);
+                INSERT INTO public.course_record (transcript_id, course_code, course_name, credits, grade, is_retake, semester)
+                VALUES (801, 'OLD0001', '이전 과목', 3, 'A+', false, '2022-1'),
+                       (802, 'NEW0001', '최근 과목 1', 3, 'B+', false, '2022-1'),
+                       (802, 'NEW0002', '최근 과목 2', 2, 'A0', true, '2022-2'),
+                       (803, 'STAY001', '재학 과목', 3, 'A+', false, '2024-1');
+                """);
+
+        flyway().migrate();
+
+        assertThat(scalar("SELECT count(*) FROM public.anonymous_course_record"))
+                .isEqualTo("2");
+        assertThat(scalar("SELECT count(DISTINCT basket_id) FROM public.anonymous_course_record"))
+                .isEqualTo("1");
+        assertThat(scalar(
+                        "SELECT string_agg(course_code, ',' ORDER BY course_code) FROM public.anonymous_course_record"))
+                .isEqualTo("NEW0001,NEW0002");
+        assertThat(
+                        scalar(
+                                "SELECT count(*) FROM public.anonymous_course_record WHERE department_id = 7 AND admission_year = 2022"))
+                .isEqualTo("2");
+        assertThat(scalar("SELECT count(*) FROM public.transcript WHERE member_id = 901"))
+                .isEqualTo("0");
+        assertThat(scalar("SELECT count(*) FROM public.course_record")).isEqualTo("1");
+        assertThat(scalar("SELECT count(*) FROM public.transcript WHERE member_id = 902"))
+                .isEqualTo("1");
     }
 
     @Test

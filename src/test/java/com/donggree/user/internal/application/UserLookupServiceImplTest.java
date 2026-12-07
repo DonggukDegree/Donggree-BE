@@ -110,6 +110,28 @@ class UserLookupServiceImplTest {
         assertThat(profiles.get(2L).staff()).isFalse();
     }
 
+    @Test
+    void 동아리_쓰기는_인증한_동국대_학생만_되고_교직원_외부인은_인증_표시가_있어도_막는다() {
+        Member verifiedStudent = onboarded();
+        verifiedStudent.verifyIdentity();
+        Member approvedStaff = onboarded(MemberType.STAFF);
+        approvedStaff.approveStaff(LocalDateTime.now());
+        approvedStaff.verifyIdentity();
+        Member verifiedExternal = onboarded(MemberType.EXTERNAL);
+        verifiedExternal.verifyIdentity();
+        given(memberRepository.findById(1L)).willReturn(Optional.of(verifiedStudent));
+        given(memberRepository.findById(2L)).willReturn(Optional.of(approvedStaff));
+        given(memberRepository.findById(3L)).willReturn(Optional.of(verifiedExternal));
+        given(memberRepository.findById(4L)).willReturn(Optional.of(onboarded()));
+        given(memberRepository.findById(5L)).willReturn(Optional.empty());
+
+        assertThat(service.isStudentVerified(1L)).isTrue();
+        assertThat(service.isStudentVerified(2L)).isFalse();
+        assertThat(service.isStudentVerified(3L)).isFalse();
+        assertThat(service.isStudentVerified(4L)).isFalse();
+        assertThat(service.isStudentVerified(5L)).isFalse();
+    }
+
     private static Member onboarded() {
         return onboarded(MemberType.STUDENT);
     }
