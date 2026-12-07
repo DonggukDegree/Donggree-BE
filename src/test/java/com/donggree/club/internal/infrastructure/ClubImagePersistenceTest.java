@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donggree.club.internal.application.ClubImageUrls;
 import com.donggree.club.internal.application.ClubPhotoBinder;
+import com.donggree.club.internal.domain.BannerContent;
 import com.donggree.club.internal.domain.Club;
+import com.donggree.club.internal.domain.ClubBanner;
+import com.donggree.club.internal.domain.ClubBannerRepository;
 import com.donggree.club.internal.domain.ClubFixtures;
 import com.donggree.club.internal.domain.ClubImage;
 import com.donggree.club.internal.domain.ClubImageRepository;
@@ -20,6 +23,7 @@ import com.donggree.club.internal.domain.enums.ClubRegistration;
 import com.donggree.club.internal.domain.enums.ClubRequesterRole;
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.global.config.QueryDslConfig;
+import com.donggree.global.storage.ImageUrls;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,7 +38,8 @@ import org.springframework.context.annotation.Import;
     QueryDslConfig.class,
     QuerydslClubQueries.class,
     ClubPhotoBinder.class,
-    ClubImageUrls.class
+    ClubImageUrls.class,
+    ImageUrls.class
 })
 class ClubImagePersistenceTest {
 
@@ -42,6 +47,9 @@ class ClubImagePersistenceTest {
 
     @Autowired
     private ClubImageRepository imageRepository;
+
+    @Autowired
+    private ClubBannerRepository bannerRepository;
 
     @Autowired
     private ClubRepository clubRepository;
@@ -70,8 +78,7 @@ class ClubImagePersistenceTest {
         entityManager.flush();
         assertThat(clubQueries.findListRows().get(0).imageUrls())
                 .containsExactly(
-                        ClubImageUrls.API_PATH + second.getStoredName(),
-                        ClubImageUrls.API_PATH + first.getStoredName());
+                        ImageUrls.API_PATH + second.getStoredName(), ImageUrls.API_PATH + first.getStoredName());
 
         photoBinder.bind(club.getId(), new ClubPhotos(List.of(third.getId(), second.getId()), null));
         entityManager.flush();
@@ -99,6 +106,35 @@ class ClubImagePersistenceTest {
                 .extracting(ClubImage::getId)
                 .containsExactly(old.getId())
                 .doesNotContain(pending.getId(), recent.getId(), banner.getId());
+    }
+
+    @Test
+    void 오래된_배너_사진은_어느_배너의_PC_모바일_주소에도_없을_때만_정리_대상이다() {
+        ClubImage unused = upload(NOW.minusDays(31), ClubImagePurpose.BANNER);
+        ClubImage pc = upload(NOW.minusDays(31), ClubImagePurpose.BANNER);
+        ClubImage mobile = upload(NOW.minusDays(31), ClubImagePurpose.BANNER);
+        ClubImage recent = upload(NOW.minusDays(1), ClubImagePurpose.BANNER);
+        ClubImage club = upload(NOW.minusDays(31), ClubImagePurpose.CLUB);
+        // 공개 주소가 바뀌기 전 다른 도메인으로 저장된 배너 주소도 저장 키로 알아본다.
+        bannerRepository.saveAndFlush(ClubBanner.create(
+                new BannerContent(
+                        "광고",
+                        null,
+                        null,
+                        null,
+                        "https://old.example.com/" + pc.getStoredName(),
+                        "https://images.example.com/" + mobile.getStoredName(),
+                        "/clubs",
+                        null,
+                        null,
+                        true),
+                1));
+
+        assertThat(imageRepository.findExpiredUnusedBanners(NOW.minusDays(30)))
+                .extracting(ClubImage::getId)
+                .containsExactly(unused.getId())
+                .doesNotContain(pc.getId(), mobile.getId(), recent.getId(), club.getId());
+        assertThat(unused.getStoredName()).startsWith("club/banners/");
     }
 
     private ClubImage upload(LocalDateTime at, ClubImagePurpose purpose) {

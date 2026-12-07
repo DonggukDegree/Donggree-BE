@@ -16,6 +16,7 @@ import com.donggree.club.internal.domain.ClubRecruitmentRepository;
 import com.donggree.club.internal.domain.ClubRepository;
 import com.donggree.club.internal.domain.enums.ClubRegistration;
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.global.storage.ImageUrls;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +32,13 @@ class ClubQueryServiceTest {
     private final ClubEditorRepository editors = mock(ClubEditorRepository.class);
     private final ClubImageRepository images = mock(ClubImageRepository.class);
     private final ClubQueryService service = new ClubQueryService(
-            queries, clubs, recruitments, editors, images, () -> NOW, new ClubImageUrls(ClubImageUrls.API_PATH));
+            queries,
+            clubs,
+            recruitments,
+            editors,
+            images,
+            () -> NOW,
+            new ClubImageUrls(new ImageUrls(ImageUrls.API_PATH)));
 
     @Test
     void 없는_동아리는_404다() {

@@ -16,6 +16,7 @@ import com.donggree.club.internal.domain.enums.ClubField;
 import com.donggree.club.internal.domain.enums.ClubRegistration;
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.global.config.QueryDslConfig;
+import com.donggree.global.storage.ImageUrls;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.LocalDateTime;
@@ -26,7 +27,8 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
 @DataJpaTest
-@Import({JpaAuditingConfig.class, QueryDslConfig.class, QuerydslClubQueries.class, ClubImageUrls.class})
+@Import({JpaAuditingConfig.class, QueryDslConfig.class, QuerydslClubQueries.class, ClubImageUrls.class, ImageUrls.class
+})
 class ClubPersistenceTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 27, 12, 0);

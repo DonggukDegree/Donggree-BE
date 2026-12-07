@@ -271,7 +271,7 @@ class ClubControllerTest extends RestDocsSupport {
         fields.add(fieldWithPath("images[].url")
                 .optional()
                 .type(org.springframework.restdocs.payload.JsonFieldType.STRING)
-                .description("사진 주소(공개 주소 설정 기준. 디스크 저장은 /api/clubs/images/..., R2 저장은 https 공개 주소)"));
+                .description("사진 주소(공개 주소 설정 기준. 디스크 저장은 /api/images/club/..., R2 저장은 https 공개 주소)"));
         return fields;
     }
 
