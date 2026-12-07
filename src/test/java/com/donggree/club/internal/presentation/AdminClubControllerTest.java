@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.donggree.club.internal.application.ClubImageService;
 import com.donggree.club.internal.application.admin.AdminClubCommandService;
+import com.donggree.club.internal.application.admin.AdminClubDeleteService;
 import com.donggree.club.internal.application.admin.AdminClubQueryService;
 import com.donggree.club.internal.application.admin.AdminClubReadModel;
 import com.donggree.club.internal.application.admin.AdminClubRequestReadModel;
@@ -52,10 +53,11 @@ class AdminClubControllerTest extends RestDocsSupport {
     private final AdminClubQueryService queryService = Mockito.mock(AdminClubQueryService.class);
     private final AdminClubCommandService commandService = Mockito.mock(AdminClubCommandService.class);
     private final ClubImageService imageService = Mockito.mock(ClubImageService.class);
+    private final AdminClubDeleteService deleteService = Mockito.mock(AdminClubDeleteService.class);
 
     @Override
     protected Object initController() {
-        return new AdminClubController(queryService, commandService, imageService);
+        return new AdminClubController(queryService, commandService, imageService, deleteService);
     }
 
     @Override
@@ -260,6 +262,24 @@ class AdminClubControllerTest extends RestDocsSupport {
                         responseFields(envelope())));
         verify(commandService).edit(any(), any());
         verify(commandService).revokeEditor(3L, 8L);
+    }
+
+    @Test
+    void 동아리를_삭제하고_없으면_404다() throws Exception {
+        mockMvc.perform(RestDocumentationRequestBuilders.delete("/api/admin/clubs/{clubId}", 3L))
+                .andExpect(status().isOk())
+                .andDo(document(
+                        "admin-club-delete",
+                        pathParameters(parameterWithName("clubId").description("삭제할 동아리 ID")),
+                        responseFields(envelope())));
+        verify(deleteService).delete(3L);
+
+        Mockito.doThrow(new GeneralException(ClubErrorCode.CLUB_NOT_FOUND))
+                .when(deleteService)
+                .delete(9L);
+        mockMvc.perform(RestDocumentationRequestBuilders.delete("/api/admin/clubs/{clubId}", 9L))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CLUB404_1"));
     }
 
     private static List<FieldDescriptor> valueFields() {

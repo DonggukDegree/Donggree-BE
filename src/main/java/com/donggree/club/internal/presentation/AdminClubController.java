@@ -2,6 +2,7 @@ package com.donggree.club.internal.presentation;
 
 import com.donggree.club.internal.application.ClubImageService;
 import com.donggree.club.internal.application.admin.AdminClubCommandService;
+import com.donggree.club.internal.application.admin.AdminClubDeleteService;
 import com.donggree.club.internal.application.admin.AdminClubQueryService;
 import com.donggree.club.internal.domain.enums.ClubImagePurpose;
 import com.donggree.club.internal.domain.enums.ClubRequestStatus;
@@ -37,6 +38,7 @@ public class AdminClubController {
     private final AdminClubQueryService queryService;
     private final AdminClubCommandService commandService;
     private final ClubImageService imageService;
+    private final AdminClubDeleteService deleteService;
 
     /** status를 비우면 전체. 검토 중은 먼저 들어온 순, 그 밖은 최신순이다. */
     @GetMapping("/requests")
@@ -91,6 +93,13 @@ public class AdminClubController {
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK,
                 ClubImageResponse.from(imageService.uploadByAdmin(adminId, ClubImageController.bytes(file), purpose)));
+    }
+
+    /** 동아리 삭제. 분야·모집·요청·직접 수정 권한·찜·사진을 함께 지우며 되돌릴 수 없다. 적립 내역은 남긴다. */
+    @DeleteMapping("/{clubId}")
+    public ApiResponse<Void> delete(@PathVariable Long clubId) {
+        deleteService.delete(clubId);
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK);
     }
 
     @DeleteMapping("/{clubId}/editors/{memberId}")
