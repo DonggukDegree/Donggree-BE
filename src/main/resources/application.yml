@@ -88,6 +88,9 @@ app:
   sitemap:
     # 사이트맵 장소 주소(<사이트 주소>/map/places/{id})의 기준 사이트 주소
     site-url: ${SITEMAP_SITE_URL:https://donggree.site}
+  # 기능 플래그(global.config.FeatureFlags). 미출시 서비스는 `이름: ${FEATURE_이름:false}`로 추가하고
+  # docker-compose.yml environment에도 넘긴다. 로컬·QA에서만 FEATURE_이름=true로 켜고, 출시 PR에서 기본값을 true로 바꾼다.
+  features: {}
 
 management:
   endpoints:
