@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 
 import com.donggree.club.internal.application.exception.ClubErrorCode;
 import com.donggree.club.internal.application.readmodel.ClubDetailReadModel;
+import com.donggree.club.internal.application.readmodel.ClubListRow;
 import com.donggree.club.internal.domain.Club;
 import com.donggree.club.internal.domain.ClubEditorRepository;
 import com.donggree.club.internal.domain.ClubFixtures;
@@ -14,6 +15,8 @@ import com.donggree.club.internal.domain.ClubImageRepository;
 import com.donggree.club.internal.domain.ClubRecruitment;
 import com.donggree.club.internal.domain.ClubRecruitmentRepository;
 import com.donggree.club.internal.domain.ClubRepository;
+import com.donggree.club.internal.domain.enums.ClubAffiliation;
+import com.donggree.club.internal.domain.enums.ClubField;
 import com.donggree.club.internal.domain.enums.ClubRegistration;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.storage.ImageUrls;
@@ -21,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Sort;
 
 class ClubQueryServiceTest {
 
@@ -47,6 +51,43 @@ class ClubQueryServiceTest {
         assertThatThrownBy(() -> service.getClub(7L, 9L))
                 .isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
                         .isEqualTo(ClubErrorCode.CLUB_NOT_FOUND));
+    }
+
+    @Test
+    void 숨긴_동아리는_회원_상세와_목록_사이트맵에서_빠지고_관리자_상세로만_보인다() {
+        Club hidden = Club.register(ClubFixtures.profile("소리마루"), ClubRegistration.OFFICIAL, NOW.minusYears(1));
+        hidden.hide(NOW);
+        given(clubs.findById(1L)).willReturn(Optional.of(hidden));
+        given(clubs.findAll(Sort.by("id"))).willReturn(List.of(hidden));
+        given(queries.findListRows()).willReturn(List.of(listRow(1L, true), listRow(2L, false)));
+
+        assertThatThrownBy(() -> service.getClub(7L, 1L))
+                .isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
+                        .isEqualTo(ClubErrorCode.CLUB_NOT_FOUND));
+        assertThat(service.getClubForAdmin(1L, 1L).name()).isEqualTo("소리마루");
+        assertThat(service.getSitemapEntries()).isEmpty();
+        assertThat(service.getClubs(new ClubSearch(null, null, null, null, null), null)
+                        .clubs())
+                .extracting(summary -> summary.id())
+                .containsExactly(2L);
+    }
+
+    private static ClubListRow listRow(long id, boolean hidden) {
+        return new ClubListRow(
+                id,
+                "동아리" + id,
+                ClubAffiliation.CENTRAL,
+                List.of(ClubField.PERFORMANCE),
+                ClubRegistration.OFFICIAL,
+                null,
+                null,
+                null,
+                NOW.minusDays(1),
+                null,
+                null,
+                List.of(),
+                null,
+                hidden);
     }
 
     @Test
@@ -86,7 +127,7 @@ class ClubQueryServiceTest {
     void 사이트맵은_모든_동아리의_ID와_정보_갱신_시각을_ID순으로_준다() {
         Club first = Club.register(ClubFixtures.profile("소리마루"), ClubRegistration.OFFICIAL, NOW.minusYears(1));
         org.springframework.test.util.ReflectionTestUtils.setField(first, "id", 1L);
-        given(clubs.findAll(org.springframework.data.domain.Sort.by("id"))).willReturn(List.of(first));
+        given(clubs.findAll(Sort.by("id"))).willReturn(List.of(first));
 
         assertThat(service.getSitemapEntries())
                 .containsExactly(new com.donggree.club.internal.application.readmodel.ClubSitemapEntryReadModel(

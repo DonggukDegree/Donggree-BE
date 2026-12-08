@@ -551,9 +551,11 @@ operation::admin-club-edit[]
 
 operation::admin-club-editor-revoke[]
 
-동아리 삭제는 되돌릴 수 없다. 분야·모집·요청 내역·직접 수정 권한·찜과 연결된 사진(파일 포함)을 함께 지우고, 이미 준 적립 내역은 남긴다. 없는 동아리는 404(CLUB404_1)다.
+관리자 동아리 상세 `GET /api/admin/clubs/{clubId}`는 회원 상세와 같은 응답이며 숨긴 동아리도 준다(수정 화면용).
 
-operation::admin-club-delete[]
+동아리 숨김은 `PATCH /api/admin/clubs/{clubId}/hidden`으로 숨김(`true`)·숨김 해제(`false`)하며 여러 번 보내도 결과가 같다. 숨긴 동아리는 회원 목록·상세(404, CLUB404_1)·찜 목록·사이트맵에서 빠지고 찜·정보 수정·모집 요청을 받지 않는다. 정보·사진·모집·찜·직접 수정 권한·요청 내역은 지우지 않으므로 숨김 해제하면 그대로 돌아온다. 관리자 목록에는 `hidden`으로 표시해 계속 보여준다. 없는 동아리는 404(CLUB404_1)다.
+
+operation::admin-club-hidden[]
 
 === 사진
 

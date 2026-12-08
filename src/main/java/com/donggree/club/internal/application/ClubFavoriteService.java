@@ -27,7 +27,10 @@ public class ClubFavoriteService {
 
     @Transactional
     public void add(Long memberId, Long clubId) {
-        if (!clubRepository.existsById(clubId)) throw new GeneralException(ClubErrorCode.CLUB_NOT_FOUND);
+        // 숨긴 동아리는 없는 동아리처럼 찜할 수 없다(기존 찜은 남기고 목록에서만 뺀다).
+        if (clubRepository.findById(clubId).filter(club -> !club.isHidden()).isEmpty()) {
+            throw new GeneralException(ClubErrorCode.CLUB_NOT_FOUND);
+        }
         if (favoriteRepository.existsById(new ClubFavorite.Key(memberId, clubId))) return;
         try {
             favoriteRepository.saveAndFlush(ClubFavorite.of(memberId, clubId, clock.now()));

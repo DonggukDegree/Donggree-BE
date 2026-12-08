@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** 관리자 동아리 목록 한 개. 목록 카드 정보에 직접 수정 권한 회원과 마지막 정보 수정 시각을 더한다. */
+/** 관리자 동아리 목록 한 개. 목록 카드 정보에 직접 수정 권한 회원·마지막 정보 수정 시각·숨김 여부를 더한다. */
 public record AdminClubResponse(
         Long id,
         String name,
@@ -21,7 +21,8 @@ public record AdminClubResponse(
         LocalDate foundedDate,
         ClubRecruitmentResponse recruitment,
         List<Editor> editors,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        boolean hidden) {
 
     public record Editor(Long memberId, String name, LocalDateTime grantedAt) {}
 
@@ -41,6 +42,7 @@ public record AdminClubResponse(
                 model.editors().stream()
                         .map(editor -> new Editor(editor.memberId(), editor.name(), editor.grantedAt()))
                         .toList(),
-                model.updatedAt());
+                model.updatedAt(),
+                model.hidden());
     }
 }

@@ -1,14 +1,17 @@
 package com.donggree.club.internal.presentation;
 
 import com.donggree.club.internal.application.ClubImageService;
+import com.donggree.club.internal.application.ClubQueryService;
 import com.donggree.club.internal.application.admin.AdminClubCommandService;
-import com.donggree.club.internal.application.admin.AdminClubDeleteService;
 import com.donggree.club.internal.application.admin.AdminClubQueryService;
+import com.donggree.club.internal.application.admin.AdminClubVisibilityService;
 import com.donggree.club.internal.domain.enums.ClubImagePurpose;
 import com.donggree.club.internal.domain.enums.ClubRequestStatus;
+import com.donggree.club.internal.presentation.dto.AdminClubHiddenRequest;
 import com.donggree.club.internal.presentation.dto.AdminClubRejectRequest;
 import com.donggree.club.internal.presentation.dto.AdminClubRequestResponse;
 import com.donggree.club.internal.presentation.dto.AdminClubResponse;
+import com.donggree.club.internal.presentation.dto.ClubDetailResponse;
 import com.donggree.club.internal.presentation.dto.ClubImageResponse;
 import com.donggree.club.internal.presentation.dto.ClubSaveRequest;
 import com.donggree.global.apiPayload.ApiResponse;
@@ -19,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -38,7 +42,8 @@ public class AdminClubController {
     private final AdminClubQueryService queryService;
     private final AdminClubCommandService commandService;
     private final ClubImageService imageService;
-    private final AdminClubDeleteService deleteService;
+    private final AdminClubVisibilityService visibilityService;
+    private final ClubQueryService clubQueryService;
 
     /** status를 비우면 전체. 검토 중은 먼저 들어온 순, 그 밖은 최신순이다. */
     @GetMapping("/requests")
@@ -95,10 +100,17 @@ public class AdminClubController {
                 ClubImageResponse.from(imageService.uploadByAdmin(adminId, ClubImageController.bytes(file), purpose)));
     }
 
-    /** 동아리 삭제. 분야·모집·요청·직접 수정 권한·찜·사진을 함께 지우며 되돌릴 수 없다. 적립 내역은 남긴다. */
-    @DeleteMapping("/{clubId}")
-    public ApiResponse<Void> delete(@PathVariable Long clubId) {
-        deleteService.delete(clubId);
+    /** 관리자 상세(수정 화면용). 숨긴 동아리도 보여준다. */
+    @GetMapping("/{clubId}")
+    public ApiResponse<ClubDetailResponse> getClub(@LoginMemberId Long adminId, @PathVariable Long clubId) {
+        return ApiResponse.onSuccess(
+                GeneralSuccessCode.OK, ClubDetailResponse.from(clubQueryService.getClubForAdmin(adminId, clubId)));
+    }
+
+    /** 동아리 숨김·숨김 해제. 숨겨도 정보·사진·모집·찜·요청 내역은 남고, 숨김 해제하면 그대로 돌아온다. */
+    @PatchMapping("/{clubId}/hidden")
+    public ApiResponse<Void> changeHidden(@PathVariable Long clubId, @RequestBody AdminClubHiddenRequest request) {
+        visibilityService.changeHidden(clubId, request.hidden());
         return ApiResponse.onSuccess(GeneralSuccessCode.OK);
     }
 

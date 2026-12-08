@@ -42,6 +42,24 @@ class ClubFavoritePersistenceTest {
         assertThat(favoriteRepository.findClubIds(8L)).containsExactly(band);
     }
 
+    @Test
+    void 숨긴_동아리는_찜_목록에서_빠지고_숨김_해제하면_다시_보인다() {
+        Long band = save("소리마루");
+        Long book = save("책갈피");
+        favoriteRepository.saveAndFlush(ClubFavorite.of(7L, band, NOW));
+        favoriteRepository.saveAndFlush(ClubFavorite.of(7L, book, NOW.plusMinutes(1)));
+
+        Club hidden = clubRepository.findById(book).orElseThrow();
+        hidden.hide(NOW);
+        clubRepository.saveAndFlush(hidden);
+        assertThat(favoriteRepository.findClubIds(7L)).containsExactly(band);
+        assertThat(favoriteRepository.count()).isEqualTo(2);
+
+        hidden.unhide();
+        clubRepository.saveAndFlush(hidden);
+        assertThat(favoriteRepository.findClubIds(7L)).containsExactly(book, band);
+    }
+
     private Long save(String name) {
         return clubRepository
                 .saveAndFlush(Club.register(ClubFixtures.profile(name), ClubRegistration.OFFICIAL, NOW))

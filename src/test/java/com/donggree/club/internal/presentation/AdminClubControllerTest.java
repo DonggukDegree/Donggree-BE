@@ -15,12 +15,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.donggree.club.internal.application.ClubImageService;
+import com.donggree.club.internal.application.ClubQueryService;
 import com.donggree.club.internal.application.admin.AdminClubCommandService;
-import com.donggree.club.internal.application.admin.AdminClubDeleteService;
 import com.donggree.club.internal.application.admin.AdminClubQueryService;
 import com.donggree.club.internal.application.admin.AdminClubReadModel;
 import com.donggree.club.internal.application.admin.AdminClubRequestReadModel;
+import com.donggree.club.internal.application.admin.AdminClubVisibilityService;
 import com.donggree.club.internal.application.exception.ClubErrorCode;
+import com.donggree.club.internal.application.readmodel.ClubDetailReadModel;
 import com.donggree.club.internal.application.readmodel.ClubSummaryReadModel;
 import com.donggree.club.internal.domain.ClubFixtures;
 import com.donggree.club.internal.domain.ClubPhotos;
@@ -53,11 +55,12 @@ class AdminClubControllerTest extends RestDocsSupport {
     private final AdminClubQueryService queryService = Mockito.mock(AdminClubQueryService.class);
     private final AdminClubCommandService commandService = Mockito.mock(AdminClubCommandService.class);
     private final ClubImageService imageService = Mockito.mock(ClubImageService.class);
-    private final AdminClubDeleteService deleteService = Mockito.mock(AdminClubDeleteService.class);
+    private final AdminClubVisibilityService visibilityService = Mockito.mock(AdminClubVisibilityService.class);
+    private final ClubQueryService clubQueryService = Mockito.mock(ClubQueryService.class);
 
     @Override
     protected Object initController() {
-        return new AdminClubController(queryService, commandService, imageService, deleteService);
+        return new AdminClubController(queryService, commandService, imageService, visibilityService, clubQueryService);
     }
 
     @Override
@@ -196,7 +199,7 @@ class AdminClubControllerTest extends RestDocsSupport {
                 null);
         given(queryService.getClubs("한빛"))
                 .willReturn(List.of(new AdminClubReadModel(
-                        club, List.of(new AdminClubReadModel.Editor(8L, "윤다온", AT.minusDays(3))), AT)));
+                        club, List.of(new AdminClubReadModel.Editor(8L, "윤다온", AT.minusDays(3))), AT, true)));
 
         mockMvc.perform(RestDocumentationRequestBuilders.get("/api/admin/clubs").param("keyword", "한빛"))
                 .andExpect(status().isOk())
@@ -227,7 +230,8 @@ class AdminClubControllerTest extends RestDocsSupport {
                                         .optional()
                                         .description("실명"),
                                 fieldWithPath("result[].editors[].grantedAt").description("권한 부여 시각"),
-                                fieldWithPath("result[].updatedAt").description("마지막 정보 등록·수정 시각"))));
+                                fieldWithPath("result[].updatedAt").description("마지막 정보 등록·수정 시각"),
+                                fieldWithPath("result[].hidden").description("숨긴 동아리면 true. 회원 목록·상세·찜·사이트맵에서 빠진다"))));
     }
 
     @Test
@@ -265,21 +269,72 @@ class AdminClubControllerTest extends RestDocsSupport {
     }
 
     @Test
-    void 동아리를_삭제하고_없으면_404다() throws Exception {
-        mockMvc.perform(RestDocumentationRequestBuilders.delete("/api/admin/clubs/{clubId}", 3L))
+    void 동아리를_숨기고_숨김_해제하며_없으면_404다() throws Exception {
+        mockMvc.perform(RestDocumentationRequestBuilders.patch("/api/admin/clubs/{clubId}/hidden", 3L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"hidden\":true}"))
                 .andExpect(status().isOk())
                 .andDo(document(
-                        "admin-club-delete",
-                        pathParameters(parameterWithName("clubId").description("삭제할 동아리 ID")),
+                        "admin-club-hidden",
+                        pathParameters(parameterWithName("clubId").description("동아리 ID")),
+                        requestFields(fieldWithPath("hidden").description("true면 숨김, false면 숨김 해제")),
                         responseFields(envelope())));
-        verify(deleteService).delete(3L);
+        verify(visibilityService).changeHidden(3L, true);
+
+        mockMvc.perform(RestDocumentationRequestBuilders.patch("/api/admin/clubs/{clubId}/hidden", 3L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"hidden\":false}"))
+                .andExpect(status().isOk());
+        verify(visibilityService).changeHidden(3L, false);
 
         Mockito.doThrow(new GeneralException(ClubErrorCode.CLUB_NOT_FOUND))
-                .when(deleteService)
-                .delete(9L);
-        mockMvc.perform(RestDocumentationRequestBuilders.delete("/api/admin/clubs/{clubId}", 9L))
+                .when(visibilityService)
+                .changeHidden(9L, true);
+        mockMvc.perform(RestDocumentationRequestBuilders.patch("/api/admin/clubs/{clubId}/hidden", 9L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"hidden\":true}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("CLUB404_1"));
+    }
+
+    @Test
+    void 관리자_상세는_숨긴_동아리도_보여준다() throws Exception {
+        ClubDetailReadModel detail = new ClubDetailReadModel(
+                3L,
+                "소리마루",
+                ClubAffiliation.CENTRAL,
+                List.of(ClubField.PERFORMANCE),
+                ClubRegistration.OFFICIAL,
+                true,
+                120,
+                LocalDate.of(1998, 3, 2),
+                null,
+                "매주 합주하고 학기마다 정기 공연을 여는 밴드 동아리예요.",
+                24,
+                LocalDate.of(2026, 3, 1),
+                LocalDate.of(2027, 2, 28),
+                "학생회관 312호",
+                14,
+                List.of(),
+                null,
+                null,
+                List.of(),
+                List.of(),
+                false,
+                false,
+                AT);
+        given(clubQueryService.getClubForAdmin(1L, 3L)).willReturn(detail);
+        org.springframework.security.core.context.SecurityContextHolder.getContext()
+                .setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        1L, null, List.of()));
+        try {
+            mockMvc.perform(RestDocumentationRequestBuilders.get("/api/admin/clubs/{clubId}", 3L))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.result.id").value(3))
+                    .andExpect(jsonPath("$.result.name").value("소리마루"));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 
     private static List<FieldDescriptor> valueFields() {

@@ -49,7 +49,8 @@ public class QuerydslClubQueries implements ClubQueries {
                         CLUB.activityEndDate,
                         CLUB.infoUpdatedAt,
                         CLUB.totalMemberCount,
-                        CLUB.foundedDate)
+                        CLUB.foundedDate,
+                        CLUB.hiddenAt)
                 .from(CLUB)
                 .orderBy(CLUB.id.asc())
                 .fetch()
@@ -67,7 +68,8 @@ public class QuerydslClubQueries implements ClubQueries {
                         row.get(CLUB.totalMemberCount),
                         row.get(CLUB.foundedDate),
                         images.getOrDefault(row.get(CLUB.id), List.of()),
-                        recruitments.get(row.get(CLUB.id))))
+                        recruitments.get(row.get(CLUB.id)),
+                        row.get(CLUB.hiddenAt) != null))
                 .toList();
     }
 

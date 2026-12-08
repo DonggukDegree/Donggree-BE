@@ -2,6 +2,7 @@ package com.donggree.club.internal.application;
 
 import com.donggree.club.internal.application.exception.ClubErrorCode;
 import com.donggree.club.internal.application.readmodel.ClubDetailReadModel;
+import com.donggree.club.internal.application.readmodel.ClubListRow;
 import com.donggree.club.internal.application.readmodel.ClubPageReadModel;
 import com.donggree.club.internal.application.readmodel.ClubRecruitmentReadModel;
 import com.donggree.club.internal.application.readmodel.ClubSitemapEntryReadModel;
@@ -36,13 +37,16 @@ public class ClubQueryService {
     /** 필터·정렬을 적용한 목록을 12개씩 준다. */
     @Transactional(readOnly = true)
     public ClubPageReadModel getClubs(ClubSearch search, String cursor) {
-        return ClubCatalog.page(clubQueries.findListRows(), search, decode(cursor), clock.now());
+        List<ClubListRow> visible =
+                clubQueries.findListRows().stream().filter(row -> !row.hidden()).toList();
+        return ClubCatalog.page(visible, search, decode(cursor), clock.now());
     }
 
-    /** 검색 엔진용 사이트맵에 실을 동아리(목록에 보이는 모든 동아리) ID와 정보 갱신 시각. */
+    /** 검색 엔진용 사이트맵에 실을 동아리(목록에 보이는 모든 동아리, 숨긴 동아리 제외) ID와 정보 갱신 시각. */
     @Transactional(readOnly = true)
     public List<ClubSitemapEntryReadModel> getSitemapEntries() {
         return clubRepository.findAll(Sort.by("id")).stream()
+                .filter(club -> !club.isHidden())
                 .map(club -> new ClubSitemapEntryReadModel(club.getId(), club.getInfoUpdatedAt()))
                 .toList();
     }
@@ -59,11 +63,26 @@ public class ClubQueryService {
     /**
      * 요청 회원이 이 동아리의 직접 수정 권한이 있으면 canEditDirectly가 true다.
      * 비로그인(memberId null)이면 운영진 이름·학과는 빈 목록으로 가린다(검색 노출 주소라 개인정보를 공개하지 않음).
+     * 숨긴 동아리는 없는 동아리처럼 404다.
      */
     @Transactional(readOnly = true)
     public ClubDetailReadModel getClub(Long memberId, Long clubId) {
+        Club club = clubRepository
+                .findById(clubId)
+                .filter(found -> !found.isHidden())
+                .orElseThrow(() -> new GeneralException(ClubErrorCode.CLUB_NOT_FOUND));
+        return detail(memberId, clubId, club);
+    }
+
+    /** 관리자 상세(수정 화면용). 숨긴 동아리도 보여준다. */
+    @Transactional(readOnly = true)
+    public ClubDetailReadModel getClubForAdmin(Long adminId, Long clubId) {
         Club club =
                 clubRepository.findById(clubId).orElseThrow(() -> new GeneralException(ClubErrorCode.CLUB_NOT_FOUND));
+        return detail(adminId, clubId, club);
+    }
+
+    private ClubDetailReadModel detail(Long memberId, Long clubId, Club club) {
         LocalDateTime now = clock.now();
         ClubRecruitmentReadModel latest = recruitmentRepository
                 .findTopByClubIdOrderByIdDesc(clubId)

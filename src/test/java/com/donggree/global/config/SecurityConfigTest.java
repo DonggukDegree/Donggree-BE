@@ -171,7 +171,7 @@ class SecurityConfigTest {
     private com.donggree.club.internal.application.admin.AdminClubCommandService adminClubCommandService;
 
     @MockitoBean
-    private com.donggree.club.internal.application.admin.AdminClubDeleteService adminClubDeleteService;
+    private com.donggree.club.internal.application.admin.AdminClubVisibilityService adminClubVisibilityService;
 
     @MockitoBean
     private com.donggree.club.internal.application.ClubBannerQueryService clubBannerQueryService;
@@ -826,15 +826,18 @@ class SecurityConfigTest {
         }) {
             mockMvc.perform(get(uri).header("Authorization", staff)).andExpect(status().isForbidden());
         }
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/admin/clubs/1")
-                        .header("Authorization", staff))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                                "/api/admin/clubs/1/hidden")
+                        .header("Authorization", staff)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"hidden\":true}"))
                 .andExpect(status().isForbidden());
         org.mockito.Mockito.verifyNoInteractions(
                 faqCommandService,
                 adminReportQueryService,
                 adminMemberService,
                 adminClubQueryService,
-                adminClubDeleteService);
+                adminClubVisibilityService);
     }
 
     @ParameterizedTest

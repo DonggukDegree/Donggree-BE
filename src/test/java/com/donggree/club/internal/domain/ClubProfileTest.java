@@ -39,9 +39,9 @@ class ClubProfileTest {
     }
 
     @Test
-    void 소개는_100자_이상이어야_한다() {
-        assertThatThrownBy(() -> withDescription("짧은 소개")).isInstanceOf(IllegalArgumentException.class);
-        assertThat(withDescription("가".repeat(100)).description()).hasSize(100);
+    void 소개는_20자_이상이어야_한다() {
+        assertThatThrownBy(() -> withDescription("가".repeat(19))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(withDescription("가".repeat(20)).description()).hasSize(20);
         assertThatThrownBy(() -> withDescription("가".repeat(1001))).isInstanceOf(IllegalArgumentException.class);
     }
 
