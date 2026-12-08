@@ -34,8 +34,14 @@ public final class RequestDiagnostics {
 
     /** 비동기 작업 실패에서도 예외 메시지 없이 종류와 코드 위치만 기록한다. */
     public static void backgroundFailure(String stage, Throwable cause) {
+        backgroundFailure(stage, cause, -1, -1);
+    }
+
+    /** 여러 건을 처리하는 작업의 일부 실패. 실패·전체 건수와 첫 실패 원인만 남긴다. */
+    public static void backgroundFailure(String stage, Throwable cause, int failedCount, int totalCount) {
         try {
             var event = LOG.atError().addKeyValue("event", "background_failure").addKeyValue("stage", stage);
+            if (failedCount >= 0) event.addKeyValue("failed_count", failedCount).addKeyValue("total_count", totalCount);
             exceptionFields(event, cause);
             event.log("백그라운드 작업 실패");
         } catch (RuntimeException ignored) {
@@ -136,6 +142,8 @@ public final class RequestDiagnostics {
         Throwable root = cause;
         String sqlState = null;
         int sqlError = 0;
+        software.amazon.awssdk.awscore.exception.AwsServiceException aws = null;
+        boolean storageConnection = false;
         boolean framesTruncated = false;
         // 예외 메시지에는 SQL 값·PDF 원문·토큰이 들어갈 수 있어 절대 직렬화하지 않는다.
         for (int depth = 0; current != null && depth < 16 && visited.add(current); depth++) {
@@ -154,6 +162,12 @@ public final class RequestDiagnostics {
                     && sql.getSQLState().matches("[A-Z0-9]{5}")) {
                 sqlState = sql.getSQLState();
                 sqlError = sql.getErrorCode();
+            }
+            if (aws == null
+                    && current instanceof software.amazon.awssdk.awscore.exception.AwsServiceException service) {
+                aws = service;
+            } else if (current instanceof software.amazon.awssdk.core.exception.SdkClientException) {
+                storageConnection = true;
             }
             if (current instanceof com.fasterxml.jackson.core.JsonProcessingException json
                     && json.getLocation() != null) {
@@ -188,9 +202,40 @@ public final class RequestDiagnostics {
                         default -> sqlState.startsWith("08") ? "DB 연결 오류" : "SQL 상태 코드 확인 필요";
                     });
         }
+        if (aws != null) awsFields(event, aws, sqlState == null);
+        else if (storageConnection && sqlState == null)
+            event.addKeyValue("cause_summary", "외부 저장소 연결 실패(네트워크·엔드포인트·시간 초과 확인)");
         // Loki의 행 크기 제한을 넘지 않도록 진단 스택의 크기를 제한한다.
         event.addKeyValue("stack_truncated", framesTruncated || stack.length() > 24000 || current != null);
         event.addKeyValue(
                 "stack_trace", stack.length() > 24000 ? stack.substring(0, 24000) + "\n... 생략" : stack.toString());
+    }
+
+    /** R2(S3 호환) 거절 원인. 오류 코드·요청 ID는 형식을 확인한 값만 남기고, 버킷·키·자격증명은 남기지 않는다. */
+    private static void awsFields(
+            LoggingEventBuilder event,
+            software.amazon.awssdk.awscore.exception.AwsServiceException aws,
+            boolean summarize) {
+        event.addKeyValue("aws_status", aws.statusCode());
+        String errorCode =
+                aws.awsErrorDetails() == null ? null : aws.awsErrorDetails().errorCode();
+        if (errorCode != null && errorCode.matches("[A-Za-z0-9.]{1,64}"))
+            event.addKeyValue("aws_error_code", errorCode);
+        else errorCode = null;
+        String requestId = aws.requestId();
+        if (requestId != null && requestId.matches("[A-Za-z0-9-]{1,128}"))
+            event.addKeyValue("aws_request_id", requestId);
+        if (!summarize) return;
+        event.addKeyValue(
+                "cause_summary",
+                switch (errorCode == null ? "" : errorCode) {
+                    case "AccessDenied" -> "저장소 권한 거절(R2 토큰 권한·적용 버킷·R2_BUCKET 이름 확인)";
+                    case "NoSuchBucket" -> "저장소 버킷 없음(R2_BUCKET 이름 확인)";
+                    case "InvalidAccessKeyId",
+                            "SignatureDoesNotMatch",
+                            "Unauthorized" -> "저장소 인증 실패(R2 접근 키·비밀 키·엔드포인트 확인)";
+                    case "SlowDown", "ServiceUnavailable", "InternalError" -> "저장소 일시 장애(잠시 후 재시도)";
+                    default -> aws.statusCode() >= 500 ? "저장소 서버 오류" : "저장소 요청 거절(aws_error_code 확인)";
+                });
     }
 }
