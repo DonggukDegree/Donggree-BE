@@ -22,14 +22,27 @@ jobs:
 
     env:
       REPO_DIR: /Users/parkparkjihyeon/homeserver/services/donggree/backend
+      BACKUP_DIR: /Users/parkparkjihyeon/homeserver/backups/donggree-db
       SERVICE_DIR: /Users/parkparkjihyeon/homeserver/services/donggree
 
     steps:
       - name: Sync repo on host
+        id: sync
         run: |
           cd "$REPO_DIR"
+          before=$(git rev-parse HEAD)
           git fetch --all --prune
           git reset --hard origin/main
+          if git diff --quiet "$before" HEAD -- src/main/resources/db/migration; then
+            echo "migration_changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "migration_changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 마이그레이션이 바뀐 배포는 Flyway 적용(재시작) 전에 덤프한다. 실패하면 배포를 멈춘다.
+      - name: Back up database before migration
+        if: steps.sync.outputs.migration_changed == 'true'
+        run: bash "$REPO_DIR/scripts/backup-db.sh" pre-deploy
 
       - name: Build Spring Boot image
         run: |

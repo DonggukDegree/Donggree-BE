@@ -1,0 +1,25 @@
+name: Weekly DB backup
+
+# 매주 월요일 04:00(KST) 운영 DB를 덤프해 최신본 1개만 보관한다(scripts/backup-db.sh).
+# 예약 실행은 기본 브랜치(main) 기준이며, 홈서버의 main 코드 사본에 있는 스크립트를 쓴다.
+on:
+  schedule:
+    - cron: "0 19 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup-donggree
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: [self-hosted, homeserver, donggree-home]
+    timeout-minutes: 15
+
+    env:
+      REPO_DIR: /Users/parkparkjihyeon/homeserver/services/donggree/backend
+      BACKUP_DIR: /Users/parkparkjihyeon/homeserver/backups/donggree-db
+
+    steps:
+      - name: Dump database
+        run: bash "$REPO_DIR/scripts/backup-db.sh" weekly
