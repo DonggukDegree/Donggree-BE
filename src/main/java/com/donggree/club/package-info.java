@@ -3,6 +3,7 @@
         allowedDependencies = {
             "global :: api",
             "global :: auth",
+            "global :: diagnostics",
             "global :: entity",
             "global :: storage",
             "user",

@@ -145,22 +145,33 @@
 
     { "type": "row", "id": 101, "title": "✅ API 성공 / 실패", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 } },
     {
-      "id": 4, "type": "stat", "title": "성공률 (2xx)",
-      "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 15 },
+      "id": 4, "type": "stat", "title": "정상 처리율",
+      "description": "2xx·3xx(카카오 로그인 리다이렉트)와 비로그인 방문자의 로그인 확인(/api/users/me 401)을 정상으로 본 비율. 진짜 서버 문제는 오른쪽 서버 오류율(5xx)과 아래 오류 원인 추적에서 본다. 메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
+      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 15 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 0.95 }, { "color": "green", "value": 0.99 } ] } }, "overrides": [] },
       "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"2..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval])) / sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval]))", "legendFormat": "성공률" } ]
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "(sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"[23]..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval])) + (sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri=\"/api/users/me\",status=\"401\"}[$__rate_interval])) or vector(0))) / sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval]))", "legendFormat": "정상 처리율" } ]
     },
     {
       "id": 5, "type": "stat", "title": "총 요청수 (구간)",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 15 },
+      "gridPos": { "h": 6, "w": 4, "x": 4, "y": 15 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "blue", "value": null } ] } }, "overrides": [] },
       "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__range]))", "legendFormat": "요청수" } ]
+    },
+    {
+      "id": 206, "type": "stat", "title": "서버 오류율 (5xx)",
+      "description": "서버가 처리하지 못한 요청 비율. 0이 아니면 아래 '오류 원인 추적'의 업무 코드·단계·원인 요약(cause_summary)으로 원인을 본다. /actuator와 관리자 경로 제외.",
+      "gridPos": { "h": 6, "w": 4, "x": 8, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "decimals": 2, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.001 }, { "color": "red", "value": 0.01 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": [ "lastNotNull" ] } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "(sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"5..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval])) or vector(0)) / sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval]))", "legendFormat": "서버 오류율" }
+      ]
     },
     {
       "id": 6, "type": "timeseries", "title": "상태코드별 요청율",
@@ -596,8 +607,8 @@
     {
       "id": 61,
       "type": "table",
-      "title": "업무 코드·단계별 실패 요청수",
-      "description": "request_failure 로그 기준. HTTP 302인 로그인 실패도 포함. 데이터 기본값 대체 경고는 제외. 수집 시작 전 과거 실패는 소급 생성하지 않음.",
+      "title": "업무 코드·단계·원인별 실패 요청수",
+      "description": "request_failure 로그 기준. 5xx는 cause_summary(예: 저장소 권한 거절, DB 연결 오류)로 원인을 바로 본다. HTTP 302인 로그인 실패도 포함. 데이터 기본값 대체 경고는 제외. 수집 시작 전 과거 실패는 소급 생성하지 않음.",
       "gridPos": {
         "h": 12,
         "w": 8,
@@ -618,7 +629,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (code, stage) (count_over_time({container=\"donggree-backend\"} | json event=\"event\", code=\"code\", stage=\"stage\", request_id=\"request_id\" | __error__=\"\" | event=\"request_failure\" | request_id=~${log_request_id:doublequote} | code=~${log_error_code:doublequote} | drop request_id [$__range]))",
+          "expr": "sum by (http_status, code, stage, cause_summary) (count_over_time({container=\"donggree-backend\"} | json event=\"event\", http_status=\"http_status\", code=\"code\", stage=\"stage\", cause_summary=\"cause_summary\", request_id=\"request_id\" | __error__=\"\" | event=\"request_failure\" | request_id=~${log_request_id:doublequote} | code=~${log_error_code:doublequote} | drop request_id [$__range]))",
           "queryType": "instant"
         }
       ]

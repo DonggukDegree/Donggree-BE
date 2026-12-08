@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GeneralExceptionAdvice {
@@ -77,6 +79,15 @@ public class GeneralExceptionAdvice {
             HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
 
         GeneralErrorCode code = GeneralErrorCode.METHOD_NOT_ALLOWED;
+        RequestDiagnostics.failure(request, code.getCode(), "routing", code.getMessage(), ex);
+        return ResponseEntity.status(code.getStatus()).body(ApiResponse.onFailure(code));
+    }
+
+    // 매핑되지 않은 경로(봇의 임의 경로 탐색, 정적 파일 요청 등)는 404로 응답한다. (이전에는 500으로 빠져 서버 오류로 집계되던 문제 수정)
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(Exception ex, HttpServletRequest request) {
+
+        GeneralErrorCode code = GeneralErrorCode.NOT_FOUND;
         RequestDiagnostics.failure(request, code.getCode(), "routing", code.getMessage(), ex);
         return ResponseEntity.status(code.getStatus()).body(ApiResponse.onFailure(code));
     }

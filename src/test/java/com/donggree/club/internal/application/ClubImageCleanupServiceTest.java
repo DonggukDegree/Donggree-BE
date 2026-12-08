@@ -45,4 +45,22 @@ class ClubImageCleanupServiceTest {
         verify(storage).delete(banner.getStoredName());
         assertThat(banner.getStoredName()).startsWith("club/banners/");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 파일_한_장_삭제에_실패해도_나머지_파일을_지운다() {
+        ClubImage first = ClubImage.upload(ImageFormat.WEBP, 10, ClubImagePurpose.CLUB, 7L, NOW.minusDays(40));
+        ClubImage second = ClubImage.upload(ImageFormat.WEBP, 10, ClubImagePurpose.CLUB, 7L, NOW.minusDays(40));
+        given(repository.findExpiredUnattached(NOW.minusDays(30))).willReturn(List.of(first, second));
+        given(transactionTemplate.execute(org.mockito.ArgumentMatchers.any()))
+                .willAnswer(
+                        invocation -> ((TransactionCallback<Object>) invocation.getArgument(0)).doInTransaction(null));
+        org.mockito.BDDMockito.willThrow(new IllegalStateException("저장소 장애"))
+                .given(storage)
+                .delete(first.getStoredName());
+
+        assertThat(service.deleteExpired()).isEqualTo(2);
+
+        verify(storage).delete(second.getStoredName());
+    }
 }
