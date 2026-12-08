@@ -103,6 +103,10 @@ public class Club extends BaseEntity {
     @Column(name = "info_updated_at", nullable = false)
     private LocalDateTime infoUpdatedAt;
 
+    /** 관리자가 숨긴 시각. 값이 있으면 회원 화면에서 빠지며, 숨김 해제하면 null로 돌아간다. */
+    @Column(name = "hidden_at")
+    private LocalDateTime hiddenAt;
+
     private Club(ClubProfile profile, ClubRegistration registration, LocalDateTime now) {
         if (profile == null || registration == null || now == null) {
             throw new IllegalArgumentException("동아리 정보와 등록 구분이 필요합니다");
@@ -185,6 +189,21 @@ public class Club extends BaseEntity {
 
     public ClubActivity activity() {
         return new ClubActivity(generation, activityStartDate, activityEndDate, infoUpdatedAt);
+    }
+
+    /** 관리자 숨김. 이미 숨긴 동아리면 처음 숨긴 시각을 유지한다. 정보 수정 시각은 바꾸지 않는다. */
+    public void hide(LocalDateTime now) {
+        if (now == null) throw new IllegalArgumentException("숨김 시각이 필요합니다");
+        if (hiddenAt == null) this.hiddenAt = now;
+    }
+
+    /** 숨김 해제. */
+    public void unhide() {
+        this.hiddenAt = null;
+    }
+
+    public boolean isHidden() {
+        return hiddenAt != null;
     }
 
     /** 아직 회원 최초 등록자가 없는 동아리(관리자 임시 등록)면 첫 회원 승인 때 최초 등록 포인트 대상이다. */

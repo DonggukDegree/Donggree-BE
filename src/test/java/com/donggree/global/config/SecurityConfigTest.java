@@ -171,6 +171,9 @@ class SecurityConfigTest {
     private com.donggree.club.internal.application.admin.AdminClubCommandService adminClubCommandService;
 
     @MockitoBean
+    private com.donggree.club.internal.application.admin.AdminClubVisibilityService adminClubVisibilityService;
+
+    @MockitoBean
     private com.donggree.club.internal.application.ClubBannerQueryService clubBannerQueryService;
 
     @MockitoBean
@@ -178,6 +181,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private com.donggree.club.internal.application.ClubImageService clubImageService;
+
+    @MockitoBean
+    private com.donggree.global.storage.ImageStorage imageStorage;
 
     @MockitoBean
     private com.donggree.club.internal.application.admin.AdminClubBannerCommandService adminClubBannerCommandService;
@@ -624,6 +630,10 @@ class SecurityConfigTest {
                         "image/webp", new byte[] {1}));
         mockMvc.perform(get("/api/clubs/images/3f2b6c1e-5d4a-4b7e-9a1c-2e8f0d6b7c9a.webp"))
                 .andExpect(status().isOk());
+        given(imageStorage.load("club/banners/3f2b6c1e-5d4a-4b7e-9a1c-2e8f0d6b7c9a.webp"))
+                .willReturn(java.util.Optional.of(new byte[] {1}));
+        mockMvc.perform(get("/api/images/club/banners/3f2b6c1e-5d4a-4b7e-9a1c-2e8f0d6b7c9a.webp"))
+                .andExpect(status().isOk());
         mockMvc.perform(multipart("/api/clubs/images")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/admin/clubs/requests/1/approve").header("Authorization", bearer("STUDENT")))
                 .andExpect(status().isForbidden());
@@ -816,8 +826,18 @@ class SecurityConfigTest {
         }) {
             mockMvc.perform(get(uri).header("Authorization", staff)).andExpect(status().isForbidden());
         }
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                                "/api/admin/clubs/1/hidden")
+                        .header("Authorization", staff)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"hidden\":true}"))
+                .andExpect(status().isForbidden());
         org.mockito.Mockito.verifyNoInteractions(
-                faqCommandService, adminReportQueryService, adminMemberService, adminClubQueryService);
+                faqCommandService,
+                adminReportQueryService,
+                adminMemberService,
+                adminClubQueryService,
+                adminClubVisibilityService);
     }
 
     @ParameterizedTest

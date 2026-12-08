@@ -29,7 +29,7 @@ public record ClubProfile(
         List<ClubLink> links) {
 
     public static final int NAME_MAX_LENGTH = 30;
-    public static final int DESCRIPTION_MIN_LENGTH = 100;
+    public static final int DESCRIPTION_MIN_LENGTH = 20;
     public static final int DESCRIPTION_MAX_LENGTH = 1000;
     public static final int FIELDS_MAX_COUNT = 3;
     public static final int ROOM_MAX_LENGTH = 50;
@@ -49,7 +49,7 @@ public record ClubProfile(
         }
         description = description == null ? "" : description.strip();
         if (description.length() < DESCRIPTION_MIN_LENGTH || description.length() > DESCRIPTION_MAX_LENGTH) {
-            throw new IllegalArgumentException("동아리 소개는 100~1000자입니다");
+            throw new IllegalArgumentException("동아리 소개는 20~1000자입니다");
         }
         if (generation == null) {
             if (activityStartDate != null || activityEndDate != null) {

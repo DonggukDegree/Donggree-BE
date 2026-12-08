@@ -28,4 +28,16 @@ public interface ClubImageRepository extends JpaRepository<ClubImage, Long> {
                     + "WHERE r.status = 'PENDING' AND r.after_value -> 'photos' -> 'imageIds' @> to_jsonb(i.id))",
             nativeQuery = true)
     List<ClubImage> findExpiredUnattached(@Param("before") LocalDateTime before);
+
+    /**
+     * 정리 대상: 기준 시각 이전에 올렸고 어느 배너의 PC·모바일 이미지 주소에도 쓰이지 않는 배너 사진.
+     * 배너는 이미지 주소 문자열을 저장하므로, 공개 주소가 바뀌어도 맞도록 주소 끝이 저장 키와 같은지로 판단한다.
+     */
+    @Query(
+            value = "SELECT i.* FROM club_image i WHERE i.purpose = 'BANNER' AND i.created_at < :before "
+                    + "AND NOT EXISTS (SELECT 1 FROM club_banner b "
+                    + "WHERE right(b.image_url, length(i.stored_name)) = i.stored_name "
+                    + "OR right(b.mobile_image_url, length(i.stored_name)) = i.stored_name)",
+            nativeQuery = true)
+    List<ClubImage> findExpiredUnusedBanners(@Param("before") LocalDateTime before);
 }

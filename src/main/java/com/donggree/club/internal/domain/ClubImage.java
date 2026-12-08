@@ -1,6 +1,7 @@
 package com.donggree.club.internal.domain;
 
 import com.donggree.club.internal.domain.enums.ClubImagePurpose;
+import com.donggree.global.storage.ImageKey;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,13 +11,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 올린 사진 한 장의 메타데이터. 파일은 저장소에 storedName(추측할 수 없는 이름)으로 둔다.
+ * 올린 사진 한 장의 메타데이터. 파일은 저장소에 storedName(용도별 폴더 + 추측할 수 없는 이름, 예: club/banners/UUID.webp)으로 둔다.
  *
  * <p>동아리 사진은 승인·바로 반영 때 동아리에 순서·대표 여부와 함께 연결되고, 빠지면 연결을 끊는다(파일은 정리 작업이 지운다).
  */
@@ -66,7 +66,7 @@ public class ClubImage {
         if (sizeBytes < 1 || sizeBytes > ImageFormat.MAX_BYTES) {
             throw new IllegalArgumentException("사진은 5MB 이하만 올릴 수 있습니다");
         }
-        this.storedName = UUID.randomUUID() + "." + format.extension();
+        this.storedName = ImageKey.create(purpose.folder(), format.extension());
         this.contentType = format.contentType();
         this.sizeBytes = sizeBytes;
         this.purpose = purpose;

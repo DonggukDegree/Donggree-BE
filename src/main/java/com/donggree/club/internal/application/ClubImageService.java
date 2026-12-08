@@ -8,6 +8,7 @@ import com.donggree.club.internal.domain.ClubImageRepository;
 import com.donggree.club.internal.domain.ImageFormat;
 import com.donggree.club.internal.domain.enums.ClubImagePurpose;
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.global.storage.ImageStorage;
 import com.donggree.user.UserLookupService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClubImageService {
 
     private final ClubImageRepository imageRepository;
-    private final ClubImageStorage storage;
+    private final ImageStorage storage;
     private final UserLookupService userLookupService;
     private final ClubClock clock;
     private final ClubImageUrls imageUrls;

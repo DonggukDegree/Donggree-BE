@@ -117,8 +117,10 @@ public class SecurityConfig {
                             .permitAll();
                     // FAQ는 비로그인 홈의 푸터에서도 들어올 수 있어야 하므로 읽기만 공개한다.
                     auth.requestMatchers(HttpMethod.GET, "/api/faqs").permitAll();
-                    // 동아리 사진은 <img>로 불러오므로 읽기만 공개한다(추측할 수 없는 저장 이름, 업로드는 로그인 필요).
-                    auth.requestMatchers(HttpMethod.GET, "/api/clubs/images/*").permitAll();
+                    // 이미지는 <img>로 불러오므로 읽기만 공개한다(추측할 수 없는 저장 키, 업로드는 로그인 필요).
+                    // /api/clubs/images/*는 폴더 도입 전 디스크 저장 주소 호환용이다.
+                    auth.requestMatchers(HttpMethod.GET, "/api/images/**", "/api/clubs/images/*")
+                            .permitAll();
                     // 동아리 목록·배너·상세(동아리별 검색 주소)와 동아리 사이트맵은 비로그인에게도 공개한다.
                     // 상세 패턴(/api/clubs/*)이 내 찜 목록까지 열지 않도록 찜 목록을 먼저 인증 대상으로 둔다. 찜·요청·쓰기는 로그인 필요.
                     auth.requestMatchers(HttpMethod.GET, "/api/clubs/favorites").authenticated();

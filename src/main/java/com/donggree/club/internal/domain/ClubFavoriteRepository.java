@@ -9,7 +9,9 @@ import org.springframework.data.repository.query.Param;
 public interface ClubFavoriteRepository extends JpaRepository<ClubFavorite, ClubFavorite.Key> {
 
     /** 회원이 찜한 동아리 ID(최근 찜한 순). */
+    /** 회원의 찜 동아리 ID(최근 찜 먼저). 숨긴 동아리는 빼고, 숨김 해제하면 다시 보인다. */
     @Query("select f.key.clubId from ClubFavorite f where f.key.memberId = :memberId "
+            + "and not exists (select 1 from Club c where c.id = f.key.clubId and c.hiddenAt is not null) "
             + "order by f.createdAt desc, f.key.clubId desc")
     List<Long> findClubIds(@Param("memberId") Long memberId);
 

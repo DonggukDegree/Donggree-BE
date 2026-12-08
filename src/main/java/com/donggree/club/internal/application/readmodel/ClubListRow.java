@@ -13,6 +13,7 @@ import java.util.List;
  *
  * @param imageUrls         대표 사진을 맨 앞에 둔 사진 주소
  * @param latestRecruitment 가장 최근 모집 건. 없으면 null
+ * @param hidden            관리자가 숨긴 동아리. 회원 목록에서는 빠지고 관리자 목록에만 보인다
  */
 public record ClubListRow(
         Long id,
@@ -27,7 +28,8 @@ public record ClubListRow(
         Integer totalMemberCount,
         LocalDate foundedDate,
         List<String> imageUrls,
-        ClubRecruitmentReadModel latestRecruitment) {
+        ClubRecruitmentReadModel latestRecruitment,
+        boolean hidden) {
 
     public ClubActivity activity() {
         return new ClubActivity(generation, activityStartDate, activityEndDate, infoUpdatedAt);

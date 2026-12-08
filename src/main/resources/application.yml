@@ -88,6 +88,21 @@ app:
   sitemap:
     # 사이트맵 장소 주소(<사이트 주소>/map/places/{id})의 기준 사이트 주소
     site-url: ${SITEMAP_SITE_URL:https://donggree.site}
+  # 기능 플래그(global.config.FeatureFlags). 미출시 서비스는 `이름: ${FEATURE_이름:false}`로 추가하고
+  # docker-compose.yml environment에도 넘긴다. 로컬·QA에서만 FEATURE_이름=true로 켜고, 출시 PR에서 기본값을 true로 바꾼다.
+  features: {}
+  # 공용 이미지 저장소(global.storage). disk(기본, 로컬·홈서버 디스크) 또는 r2(Cloudflare R2, 버킷 하나에 용도별 폴더).
+  # 이미지 주소는 public-url 뒤에 저장 키(예: club/banners/UUID.webp)를 붙인다. R2는 버킷에 연결한 공개 도메인(https://.../)을 넣는다.
+  # 이전 이름(CLUB_IMAGE_*·CLUB_R2_*)도 새 이름이 없을 때 그대로 읽는다.
+  image:
+    storage: ${IMAGE_STORAGE:${CLUB_IMAGE_STORAGE:disk}}
+    dir: ${IMAGE_DIR:${CLUB_IMAGE_DIR:./data/images}}
+    public-url: ${IMAGE_PUBLIC_URL:${CLUB_IMAGE_PUBLIC_URL:/api/images/}}
+    r2:
+      endpoint: ${R2_ENDPOINT:${CLUB_R2_ENDPOINT:}}
+      bucket: ${R2_BUCKET:${CLUB_R2_BUCKET:}}
+      access-key-id: ${R2_ACCESS_KEY_ID:${CLUB_R2_ACCESS_KEY_ID:}}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY:${CLUB_R2_SECRET_ACCESS_KEY:}}
 
 management:
   endpoints:
@@ -118,15 +133,3 @@ springdoc:
     tags-sorter: alpha
     operations-sorter: method
 
-# 동아리·배너 사진 저장소. disk(기본, 로컬·홈서버 디스크) 또는 r2(Cloudflare R2).
-# 사진 주소는 public-url 뒤에 저장 이름을 붙인다. R2는 버킷에 연결한 공개 도메인(https://.../)을 넣는다.
-club:
-  image:
-    storage: ${CLUB_IMAGE_STORAGE:disk}
-    dir: ${CLUB_IMAGE_DIR:./data/club-images}
-    public-url: ${CLUB_IMAGE_PUBLIC_URL:/api/clubs/images/}
-    r2:
-      endpoint: ${CLUB_R2_ENDPOINT:}
-      bucket: ${CLUB_R2_BUCKET:}
-      access-key-id: ${CLUB_R2_ACCESS_KEY_ID:}
-      secret-access-key: ${CLUB_R2_SECRET_ACCESS_KEY:}
