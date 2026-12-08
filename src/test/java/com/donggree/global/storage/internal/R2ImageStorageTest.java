@@ -19,6 +19,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 class R2ImageStorageTest {
 
@@ -62,6 +63,18 @@ class R2ImageStorageTest {
         ArgumentCaptor<DeleteObjectRequest> request = ArgumentCaptor.forClass(DeleteObjectRequest.class);
         verify(client).deleteObject(request.capture());
         assertThat(request.getValue().key()).isEqualTo(NAME);
+    }
+
+    @Test
+    void 목록_권한이_없어_403이_와도_없는_사진으로_보고_그_밖의_오류는_그대로_던진다() {
+        given(client.getObjectAsBytes(any(GetObjectRequest.class)))
+                .willThrow(S3Exception.builder().statusCode(403).build())
+                .willThrow(S3Exception.builder().statusCode(404).build())
+                .willThrow(S3Exception.builder().statusCode(500).build());
+
+        assertThat(storage.load(NAME)).isEmpty();
+        assertThat(storage.load(NAME)).isEmpty();
+        assertThatThrownBy(() -> storage.load(NAME)).isInstanceOf(S3Exception.class);
     }
 
     @Test
