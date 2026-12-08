@@ -84,7 +84,7 @@ public class AdminClubController {
         return ApiResponse.onSuccess(GeneralSuccessCode.OK);
     }
 
-    /** 관리자 사진 올리기. 배너 이미지는 purpose=BANNER(정리하지 않음), 그 밖은 동아리 사진이다. */
+    /** 관리자 사진 올리기. 배너 이미지는 purpose=BANNER(배너에서 쓰지 않으면 30일 뒤 정리), 그 밖은 동아리 사진이다. */
     @PostMapping(value = "/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<ClubImageResponse> uploadImage(
             @LoginMemberId Long adminId,
