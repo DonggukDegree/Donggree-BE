@@ -1,6 +1,7 @@
 package com.donggree.graduation.internal.application.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.donggree.curriculum.CourseClassificationView;
 import com.donggree.curriculum.CourseType;
@@ -150,6 +151,50 @@ class GraduationAreaDisplayTest {
         assertThat(before.satisfied()).isTrue();
     }
 
+    @Test
+    void 단일_과목과_소분류_과목의_성적을_표시하고_탭_평점은_F를_포함해_계산한다() {
+        var transcript = transcript(List.of(
+                graded("GEN0001", 3, "A+", true),
+                graded("GEN0002", 1, "B0", true),
+                graded("GEN0003", 2, "C+", true),
+                graded("GEN0004", 3, "F", false),
+                graded("GEN0005", 1, "P", true),
+                graded("OTH0001", 3, "D0", true)));
+        var classifications = Map.of(
+                "GEN0001", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0002", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", "실험", null),
+                "GEN0003", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", "실험", null),
+                "GEN0004", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0005", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "OTH0001", new CourseClassificationView(CourseType.LIBERAL_ARTS, "일반", null, null));
+
+        var detail = detail(CourseType.COMMON_GENERAL, transcript, classifications, List.of(), Map.of());
+
+        assertThat(detail.areaDetails()).singleElement().satisfies(section -> assertThat(section.items())
+                .extracting(
+                        AreaDetailReadModel.CourseItem::title,
+                        AreaDetailReadModel.CourseItem::grade,
+                        AreaDetailReadModel.CourseItem::detailGrades)
+                .containsExactly(
+                        tuple("실험", null, List.of("B0", "C+")),
+                        tuple("GEN0001 과목", "A+", null),
+                        tuple("GEN0005 과목", "P", null)));
+        // (A+ 4.5×3 + B0 3.0×1 + C+ 2.5×2 + F 0×3) / 9 = 2.39, P·다른 이수구분 제외
+        assertThat(detail.gpa()).isEqualByComparingTo("2.39");
+    }
+
+    @Test
+    void 평가_가능한_성적이_없으면_탭_평점은_null이다() {
+        var transcript = transcript(List.of(graded("GEN0001", 1, "P", true), course("GEN0002", "공교", "기초")));
+        var classifications = Map.of(
+                "GEN0001", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0002", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null));
+
+        var detail = detail(CourseType.COMMON_GENERAL, transcript, classifications, List.of(), Map.of());
+
+        assertThat(detail.gpa()).isNull();
+    }
+
     private AreaDetailReadModel detail(
             CourseType type,
             TranscriptView transcript,
@@ -166,6 +211,10 @@ class GraduationAreaDisplayTest {
 
     private CourseRecordView course(String code, String category, String area) {
         return new CourseRecordView("2023-1", code, category, area, code + " 과목", 3, true, false);
+    }
+
+    private CourseRecordView graded(String code, int credits, String grade, boolean passed) {
+        return new CourseRecordView("2023-1", code, "공교", "기초", code + " 과목", credits, passed, false, grade);
     }
 
     private TranscriptView transcript(List<CourseRecordView> records) {

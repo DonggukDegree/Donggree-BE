@@ -143,6 +143,20 @@ public class EvaluationContext {
     }
 
     /**
+     * 특정 courseType의 평가 범위 수강 이력을 이수 여부와 무관하게 반환한다. 분류가 없는 과목은 제외된다.
+     * 이수구분 평점은 학사 규칙대로 F를 분모에 포함해야 하므로 미이수 과목도 함께 반환한다.
+     */
+    public List<EvaluationCourse> getGradedCoursesByType(CourseType courseType) {
+        return transcript.courseRecords().stream()
+                .filter(this::belongsToEvaluationScope)
+                .filter(cr -> {
+                    CourseClassification cls = getClassification(cr);
+                    return cls != null && cls.courseType() == courseType;
+                })
+                .toList();
+    }
+
+    /**
      * 특정 courseType에서 지정한 areaName 목록에 속하는 이수 수강 이력을 반환한다.
      * areaNames가 null이면 영역 제한 없이 해당 courseType 전체를 반환한다.
      */

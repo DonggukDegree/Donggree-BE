@@ -69,7 +69,8 @@ public class EvaluationInputMapper {
                 source.pdfAreaName(),
                 source.courseName(),
                 source.credits(),
-                source.passed());
+                source.passed(),
+                source.grade());
     }
 
     public static CourseClassification classification(CourseClassificationView source) {

@@ -134,7 +134,8 @@ final class GraduationAreaDetailAssembler {
 
             // 충족된 필수 과목 (학생이 실제 이수한 과목명·학점)
             for (EvaluationCourse cr : requiredFulfilled) {
-                items.add(new AreaDetailReadModel.CourseItem(cr.courseName(), cr.credits(), "SATISFIED", null));
+                items.add(new AreaDetailReadModel.CourseItem(
+                        cr.courseName(), cr.credits(), "SATISFIED", null, cr.grade(), null));
             }
             // 미충족 필수 과목 placeholder (규칙명·0학점) — 규칙이 속한 이수구분 탭에만 노출
             for (RequiredRule rr : requiredRules) {
@@ -151,11 +152,15 @@ final class GraduationAreaDetailAssembler {
                         subCourses.stream().mapToInt(EvaluationCourse::credits).sum();
                 List<String> detail =
                         subCourses.stream().map(EvaluationCourse::courseName).toList();
+                // 성적이 없는 과목이 섞여도 detail과 순서를 맞추도록 null 자리를 유지한다. (Stream.toList는 null 허용)
+                List<String> detailGrades =
+                        subCourses.stream().map(EvaluationCourse::grade).toList();
                 String subStatus = resolveSubCategoryStatus(subCat, areaRules, resultByRuleId);
-                items.add(new AreaDetailReadModel.CourseItem(subCat, subEarned, subStatus, detail));
+                items.add(new AreaDetailReadModel.CourseItem(subCat, subEarned, subStatus, detail, null, detailGrades));
             }
             for (EvaluationCourse cr : individualOptional) {
-                items.add(new AreaDetailReadModel.CourseItem(cr.courseName(), cr.credits(), "OPTIONAL", null));
+                items.add(new AreaDetailReadModel.CourseItem(
+                        cr.courseName(), cr.credits(), "OPTIONAL", null, cr.grade(), null));
             }
 
             int earnedCredits =
