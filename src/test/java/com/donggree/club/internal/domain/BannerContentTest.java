@@ -23,6 +23,17 @@ class BannerContentTest {
     }
 
     @Test
+    void 제목은_40자까지_받는다() {
+        BannerContent longest =
+                new BannerContent("가".repeat(40), null, null, GRADIENT, null, null, "/clubs", null, null, true);
+
+        assertThat(longest.title()).hasSize(40);
+        assertThatThrownBy(() ->
+                        new BannerContent("가".repeat(41), null, null, GRADIENT, null, null, "/clubs", null, null, true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void 링크와_이미지는_동그리_경로나_https만_받고_배경은_CSS_값만_받는다() {
         assertThat(text(GRADIENT, "/clubs?club=3").link()).isEqualTo("/clubs?club=3");
         assertThat(text(GRADIENT, "https://pf.kakao.com/_x/chat").link()).startsWith("https://");
