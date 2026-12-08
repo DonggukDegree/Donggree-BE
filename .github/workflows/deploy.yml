@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 30
 
     env:
-      REPO_DIR: /Users/parkparkjihyeon/homeserver/services/donggree/repo
+      REPO_DIR: /Users/parkparkjihyeon/homeserver/services/donggree/backend
       SERVICE_DIR: /Users/parkparkjihyeon/homeserver/services/donggree
 
     steps:
