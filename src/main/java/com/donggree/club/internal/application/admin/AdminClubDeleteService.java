@@ -1,12 +1,12 @@
 package com.donggree.club.internal.application.admin;
 
-import com.donggree.club.internal.application.ClubImageStorage;
 import com.donggree.club.internal.application.exception.ClubErrorCode;
 import com.donggree.club.internal.domain.Club;
 import com.donggree.club.internal.domain.ClubImage;
 import com.donggree.club.internal.domain.ClubImageRepository;
 import com.donggree.club.internal.domain.ClubRepository;
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.global.storage.ImageStorage;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +26,7 @@ public class AdminClubDeleteService {
 
     private final ClubRepository clubRepository;
     private final ClubImageRepository imageRepository;
-    private final ClubImageStorage storage;
+    private final ImageStorage storage;
     private final TransactionTemplate transactionTemplate;
 
     public void delete(Long clubId) {

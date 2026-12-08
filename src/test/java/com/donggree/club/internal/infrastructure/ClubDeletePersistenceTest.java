@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.donggree.club.internal.application.ClubImageStorage;
 import com.donggree.club.internal.application.ClubImageUrls;
 import com.donggree.club.internal.application.ClubPhotoBinder;
 import com.donggree.club.internal.application.admin.AdminClubDeleteService;
@@ -33,6 +32,8 @@ import com.donggree.club.internal.domain.enums.ClubRequesterRole;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.global.config.QueryDslConfig;
+import com.donggree.global.storage.ImageStorage;
+import com.donggree.global.storage.ImageUrls;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -48,6 +49,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     QueryDslConfig.class,
     ClubPhotoBinder.class,
     ClubImageUrls.class,
+    ImageUrls.class,
     AdminClubDeleteService.class
 })
 class ClubDeletePersistenceTest {
@@ -82,7 +84,7 @@ class ClubDeletePersistenceTest {
     private EntityManager entityManager;
 
     @MockitoBean
-    private ClubImageStorage storage;
+    private ImageStorage storage;
 
     @Test
     void 동아리와_분야_모집_요청_권한_찜_사진을_함께_지우고_다른_동아리는_남긴다() {
