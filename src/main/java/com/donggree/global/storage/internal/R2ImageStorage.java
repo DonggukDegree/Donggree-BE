@@ -22,6 +22,7 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
  * 이미지 파일을 Cloudflare R2(S3 호환 API)에 저장한다. 키는 용도별 폴더가 붙은 저장 키(예: club/banners/UUID.webp) 그대로 쓴다.
@@ -78,6 +79,10 @@ public class R2ImageStorage implements ImageStorage {
                     .asByteArray());
         } catch (NoSuchKeyException exception) {
             return Optional.empty();
+        } catch (S3Exception exception) {
+            // 목록 권한이 없는 토큰은 없는 키를 404가 아닌 403(AccessDenied)으로 받는다. 둘 다 없는 사진으로 본다.
+            if (exception.statusCode() == 403 || exception.statusCode() == 404) return Optional.empty();
+            throw exception;
         }
     }
 
