@@ -180,8 +180,12 @@ public class ClubCommandService {
         }
     }
 
+    // 회원 요청·직접 수정 대상. 숨긴 동아리는 없는 동아리처럼 막는다(이미 보낸 요청 내역은 그대로 남는다).
     private Club findClub(Long clubId) {
-        return clubRepository.findById(clubId).orElseThrow(() -> new GeneralException(ClubErrorCode.CLUB_NOT_FOUND));
+        return clubRepository
+                .findById(clubId)
+                .filter(club -> !club.isHidden())
+                .orElseThrow(() -> new GeneralException(ClubErrorCode.CLUB_NOT_FOUND));
     }
 
     private void requireStudentVerified(Long memberId) {

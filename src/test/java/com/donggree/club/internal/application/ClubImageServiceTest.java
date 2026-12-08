@@ -16,6 +16,8 @@ import com.donggree.club.internal.domain.ClubImage;
 import com.donggree.club.internal.domain.ClubImageRepository;
 import com.donggree.club.internal.domain.enums.ClubImagePurpose;
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.global.storage.ImageStorage;
+import com.donggree.global.storage.ImageUrls;
 import com.donggree.user.UserLookupService;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
@@ -26,14 +28,14 @@ class ClubImageServiceTest {
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 1};
 
     private final ClubImageRepository images = mock(ClubImageRepository.class);
-    private final ClubImageStorage storage = mock(ClubImageStorage.class);
+    private final ImageStorage storage = mock(ImageStorage.class);
     private final UserLookupService users = mock(UserLookupService.class);
     private final ClubImageService service = new ClubImageService(
             images,
             storage,
             users,
             () -> LocalDateTime.of(2026, 11, 27, 12, 0),
-            new ClubImageUrls("https://img.example.com"));
+            new ClubImageUrls(new ImageUrls("https://img.example.com")));
 
     @Test
     void 학생_인증_회원의_사진을_형식_확인_후_저장한다() {

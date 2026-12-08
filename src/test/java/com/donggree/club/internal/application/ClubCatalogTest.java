@@ -191,6 +191,7 @@ class ClubCatalogTest {
                 totalMembers,
                 foundedDate,
                 List.of(),
-                recruitment);
+                recruitment,
+                false);
     }
 }

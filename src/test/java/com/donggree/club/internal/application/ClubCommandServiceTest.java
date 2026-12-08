@@ -117,6 +117,16 @@ class ClubCommandServiceTest {
     }
 
     @Test
+    void 숨긴_동아리는_정보_수정을_받지_않는다() {
+        club.hide(NOW);
+        given(editors.canEdit(1L, MEMBER)).willReturn(true);
+
+        assertError(() -> service.edit(MEMBER, 1L, info("소리마루")), ClubErrorCode.CLUB_NOT_FOUND);
+        verify(requests, never()).saveAndFlush(any());
+        assertThat(club.getName()).isEqualTo("소리마루");
+    }
+
+    @Test
     void 직접_수정_권한이_있으면_요청자_정보_없이_바로_반영한다() {
         given(editors.canEdit(1L, MEMBER)).willReturn(true);
 

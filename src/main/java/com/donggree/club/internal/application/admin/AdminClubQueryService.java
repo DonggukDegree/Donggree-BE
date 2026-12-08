@@ -58,7 +58,7 @@ public class AdminClubQueryService {
                 .toList();
     }
 
-    /** 먼저 등록된 순(ID순). keyword는 이름 부분 일치이며 비우면 전체. */
+    /** 먼저 등록된 순(ID순). 숨긴 동아리도 hidden으로 표시해 보여준다. keyword는 이름 부분 일치이며 비우면 전체. */
     @Transactional(readOnly = true)
     public List<AdminClubReadModel> getClubs(String keyword) {
         String query = keyword == null ? "" : keyword.strip();
@@ -85,7 +85,8 @@ public class AdminClubQueryService {
                 .map(row -> new AdminClubReadModel(
                         ClubCatalog.summarize(row, now),
                         editorsByClub.getOrDefault(row.id(), List.of()),
-                        row.infoUpdatedAt()))
+                        row.infoUpdatedAt(),
+                        row.hidden()))
                 .toList();
     }
 
