@@ -322,6 +322,7 @@ class AdminClubControllerTest extends RestDocsSupport {
                 List.of(),
                 false,
                 false,
+                0L,
                 AT);
         given(clubQueryService.getClubForAdmin(1L, 3L)).willReturn(detail);
         org.springframework.security.core.context.SecurityContextHolder.getContext()

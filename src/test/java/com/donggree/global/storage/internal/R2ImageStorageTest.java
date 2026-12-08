@@ -9,9 +9,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.donggree.global.apiPayload.exception.GeneralException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -66,7 +68,7 @@ class R2ImageStorageTest {
     }
 
     @Test
-    void 목록_권한이_없어_403이_와도_없는_사진으로_보고_그_밖의_오류는_그대로_던진다() {
+    void 목록_권한이_없어_403이_와도_없는_사진으로_보고_그_밖의_오류는_IMAGE503_1로_던진다() {
         given(client.getObjectAsBytes(any(GetObjectRequest.class)))
                 .willThrow(S3Exception.builder().statusCode(403).build())
                 .willThrow(S3Exception.builder().statusCode(404).build())
@@ -74,7 +76,28 @@ class R2ImageStorageTest {
 
         assertThat(storage.load(NAME)).isEmpty();
         assertThat(storage.load(NAME)).isEmpty();
-        assertThatThrownBy(() -> storage.load(NAME)).isInstanceOf(S3Exception.class);
+        assertThatThrownBy(() -> storage.load(NAME)).isInstanceOfSatisfying(GeneralException.class, exception -> {
+            assertThat(exception.getCode()).isEqualTo(ImageStorageErrorCode.UNAVAILABLE);
+            assertThat(exception.getStage()).isEqualTo("image_storage_load");
+            assertThat(exception.getCause()).isInstanceOf(S3Exception.class);
+        });
+    }
+
+    @Test
+    void 저장_삭제_실패와_연결_실패는_IMAGE503_1로_감싼다() {
+        given(client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .willThrow(S3Exception.builder().statusCode(403).build());
+        given(client.deleteObject(any(DeleteObjectRequest.class))).willThrow(SdkClientException.create("연결 실패"));
+
+        assertThatThrownBy(() -> storage.save(NAME, "image/webp", new byte[] {1}))
+                .isInstanceOfSatisfying(GeneralException.class, exception -> {
+                    assertThat(exception.getCode().getCode()).isEqualTo("IMAGE503_1");
+                    assertThat(exception.getCode().getStatus().value()).isEqualTo(503);
+                    assertThat(exception.getStage()).isEqualTo("image_storage_save");
+                });
+        assertThatThrownBy(() -> storage.delete(NAME))
+                .isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getStage())
+                        .isEqualTo("image_storage_delete"));
     }
 
     @Test

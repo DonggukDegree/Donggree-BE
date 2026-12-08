@@ -399,6 +399,7 @@ class ClubControllerTest extends RestDocsSupport {
                 List.of(new ClubLink("인스타그램", "https://instagram.com/donggree")),
                 false,
                 false,
+                12L,
                 AT);
         given(queryService.getClub(MEMBER_ID, 1L)).willReturn(detail);
 
@@ -467,6 +468,7 @@ class ClubControllerTest extends RestDocsSupport {
                 fieldWithPath("canEditDirectly").description("요청 회원이 이 동아리의 직접 수정 권한이 있어 승인 없이 바로 반영되는지"),
                 fieldWithPath("firstRegistrationRewardAvailable")
                         .description("관리자 임시 등록 동아리라 첫 회원 승인 때 최초 등록 포인트 대상인지"),
+                fieldWithPath("favoriteCount").description("이 동아리를 찜한 회원 수(탈퇴 회원 제외)"),
                 fieldWithPath("updatedAt").description("마지막 정보 등록·수정 시각(한국 시간)")));
         return fields;
     }

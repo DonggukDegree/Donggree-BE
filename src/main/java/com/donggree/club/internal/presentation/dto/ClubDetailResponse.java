@@ -31,6 +31,7 @@ public record ClubDetailResponse(
         List<ClubRecruitmentResponse.Link> links,
         boolean canEditDirectly,
         boolean firstRegistrationRewardAvailable,
+        long favoriteCount,
         LocalDateTime updatedAt) {
 
     public record Image(Long id, String url) {}
@@ -67,6 +68,7 @@ public record ClubDetailResponse(
                         .toList(),
                 club.canEditDirectly(),
                 club.firstRegistrationRewardAvailable(),
+                club.favoriteCount(),
                 club.updatedAt());
     }
 }

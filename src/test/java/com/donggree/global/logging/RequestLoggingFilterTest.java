@@ -197,6 +197,40 @@ class RequestLoggingFilterTest {
     }
 
     @Test
+    void 저장소_거절은_R2_상태_오류코드_요청ID와_원인요약을_남기되_원문은_제외한다() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new FailureController())
+                .setControllerAdvice(new GeneralExceptionAdvice())
+                .addFilters(filter)
+                .build();
+        var result = mvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/test/storage"))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(500);
+        ILoggingEvent event = appender.list.getFirst();
+        assertThat(fields(event))
+                .containsEntry("stage", "image_storage_save")
+                .containsEntry("aws_status", 403)
+                .containsEntry("aws_error_code", "AccessDenied")
+                .containsEntry("aws_request_id", "REQ-1")
+                .containsEntry("cause_summary", "저장소 권한 거절(R2 토큰 권한·적용 버킷·R2_BUCKET 이름 확인)");
+        assertThat(encode(event)).doesNotContain("PRIVATE_BUCKET");
+    }
+
+    @Test
+    void 매핑되지_않은_경로는_서버오류가_아닌_404로_기록한다() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/wp-login.php");
+        var response = new GeneralExceptionAdvice()
+                .handleNotFound(
+                        new org.springframework.web.servlet.resource.NoResourceFoundException(
+                                org.springframework.http.HttpMethod.GET, "wp-login.php"),
+                        request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(404);
+        assertThat(response.getBody().getCode()).isEqualTo("COMMON404_1");
+    }
+
+    @Test
     void 로깅이_실패해도_업무응답을_변경하지_않는다() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/test");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -239,6 +273,22 @@ class RequestLoggingFilterTest {
         public String validate(
                 @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody Input input) {
             return "ok";
+        }
+
+        @GetMapping("/api/test/storage")
+        public String storage() {
+            throw new GeneralException(
+                    GeneralErrorCode.INTERNAL_SERVER_ERROR,
+                    software.amazon.awssdk.services.s3.model.S3Exception.builder()
+                            .statusCode(403)
+                            .requestId("REQ-1")
+                            .message("PRIVATE_BUCKET denied")
+                            .awsErrorDetails(software.amazon.awssdk.awscore.exception.AwsErrorDetails.builder()
+                                    .errorCode("AccessDenied")
+                                    .errorMessage("PRIVATE_BUCKET denied")
+                                    .build())
+                            .build(),
+                    "image_storage_save");
         }
 
         @GetMapping("/api/test/{id}")

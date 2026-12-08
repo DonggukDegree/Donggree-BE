@@ -3,7 +3,6 @@ package com.donggree.global.storage.internal;
 import com.donggree.global.storage.ImageKey;
 import com.donggree.global.storage.ImageStorage;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -29,7 +28,7 @@ public class DiskImageStorage implements ImageStorage {
             Files.createDirectories(path.getParent());
             Files.write(path, bytes);
         } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
+            throw ImageStorageErrorCode.failure("save", exception);
         }
     }
 
@@ -41,7 +40,7 @@ public class DiskImageStorage implements ImageStorage {
         try {
             return Optional.of(Files.readAllBytes(path));
         } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
+            throw ImageStorageErrorCode.failure("load", exception);
         }
     }
 
@@ -51,7 +50,7 @@ public class DiskImageStorage implements ImageStorage {
         try {
             Files.deleteIfExists(resolve(key));
         } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
+            throw ImageStorageErrorCode.failure("delete", exception);
         }
     }
 

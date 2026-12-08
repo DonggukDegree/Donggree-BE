@@ -10,6 +10,7 @@ import com.donggree.club.internal.application.readmodel.ClubDetailReadModel;
 import com.donggree.club.internal.application.readmodel.ClubListRow;
 import com.donggree.club.internal.domain.Club;
 import com.donggree.club.internal.domain.ClubEditorRepository;
+import com.donggree.club.internal.domain.ClubFavoriteRepository;
 import com.donggree.club.internal.domain.ClubFixtures;
 import com.donggree.club.internal.domain.ClubImageRepository;
 import com.donggree.club.internal.domain.ClubRecruitment;
@@ -35,12 +36,14 @@ class ClubQueryServiceTest {
     private final ClubRecruitmentRepository recruitments = mock(ClubRecruitmentRepository.class);
     private final ClubEditorRepository editors = mock(ClubEditorRepository.class);
     private final ClubImageRepository images = mock(ClubImageRepository.class);
+    private final ClubFavoriteRepository favorites = mock(ClubFavoriteRepository.class);
     private final ClubQueryService service = new ClubQueryService(
             queries,
             clubs,
             recruitments,
             editors,
             images,
+            favorites,
             () -> NOW,
             new ClubImageUrls(new ImageUrls(ImageUrls.API_PATH)));
 
@@ -99,6 +102,7 @@ class ClubQueryServiceTest {
         given(recruitments.findTopByClubIdOrderByIdDesc(1L)).willReturn(Optional.of(closed));
 
         given(editors.canEdit(1L, 7L)).willReturn(true);
+        given(favorites.countByClubId(1L)).willReturn(10L);
 
         ClubDetailReadModel detail = service.getClub(7L, 1L);
 
@@ -106,6 +110,7 @@ class ClubQueryServiceTest {
         assertThat(detail.previousRecruitment().generation()).isEqualTo(25);
         assertThat(detail.activityConfirmed()).isFalse();
         assertThat(detail.canEditDirectly()).isTrue();
+        assertThat(detail.favoriteCount()).isEqualTo(10L);
         assertThat(detail.images()).isEmpty();
     }
 

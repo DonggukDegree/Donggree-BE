@@ -8,6 +8,7 @@ import com.donggree.club.internal.application.readmodel.ClubRecruitmentReadModel
 import com.donggree.club.internal.application.readmodel.ClubSitemapEntryReadModel;
 import com.donggree.club.internal.domain.Club;
 import com.donggree.club.internal.domain.ClubEditorRepository;
+import com.donggree.club.internal.domain.ClubFavoriteRepository;
 import com.donggree.club.internal.domain.ClubImage;
 import com.donggree.club.internal.domain.ClubImageRepository;
 import com.donggree.club.internal.domain.ClubRecruitmentRepository;
@@ -31,6 +32,7 @@ public class ClubQueryService {
     private final ClubRecruitmentRepository recruitmentRepository;
     private final ClubEditorRepository editorRepository;
     private final ClubImageRepository imageRepository;
+    private final ClubFavoriteRepository favoriteRepository;
     private final ClubClock clock;
     private final ClubImageUrls imageUrls;
 
@@ -120,6 +122,7 @@ public class ClubQueryService {
                 club.getLinks(),
                 editorRepository.canEdit(clubId, memberId),
                 club.firstRegistrationRewardAvailable(),
+                favoriteRepository.countByClubId(clubId),
                 club.getInfoUpdatedAt());
     }
 }

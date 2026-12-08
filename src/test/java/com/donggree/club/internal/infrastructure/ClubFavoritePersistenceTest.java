@@ -29,7 +29,7 @@ class ClubFavoritePersistenceTest {
     private ClubFavoriteRepository favoriteRepository;
 
     @Test
-    void 최근_찜한_순으로_동아리_ID를_주고_탈퇴하면_지운다() {
+    void 최근_찜한_순으로_동아리_ID를_주고_동아리별_찜_수를_세며_탈퇴하면_지운다() {
         Long band = save("소리마루");
         Long book = save("책갈피");
         favoriteRepository.saveAndFlush(ClubFavorite.of(7L, band, NOW));
@@ -37,7 +37,9 @@ class ClubFavoritePersistenceTest {
         favoriteRepository.saveAndFlush(ClubFavorite.of(8L, band, NOW));
 
         assertThat(favoriteRepository.findClubIds(7L)).containsExactly(book, band);
+        assertThat(favoriteRepository.countByClubId(band)).isEqualTo(2);
         assertThat(favoriteRepository.deleteByMember(7L)).isEqualTo(2);
+        assertThat(favoriteRepository.countByClubId(band)).isEqualTo(1);
         assertThat(favoriteRepository.findClubIds(7L)).isEmpty();
         assertThat(favoriteRepository.findClubIds(8L)).containsExactly(band);
     }
