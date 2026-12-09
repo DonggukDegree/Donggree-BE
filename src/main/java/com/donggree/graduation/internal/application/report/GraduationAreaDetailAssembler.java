@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /** 영역별 과목·소분류와 이수 상태 표시 조립. */
 final class GraduationAreaDetailAssembler {
@@ -39,6 +40,10 @@ final class GraduationAreaDetailAssembler {
 
         String fallbackArea = ReportCreditTargets.courseTypeKoreanName(courseType);
         List<EvaluationCourse> allPassed = context.getPassedCoursesByType(courseType);
+        // 미이수(F·NP) 과목은 수강 기록으로만 보여 준다. 이수 학점·충족 판정에는 넣지 않는다.
+        List<EvaluationCourse> allFailed = context.getGradedCoursesByType(courseType).stream()
+                .filter(cr -> !cr.passed())
+                .toList();
         String studentEnglishLevel = context.getTranscript().englishLevel();
 
         // 이 이수구분에 속한 필수 규칙 — 미충족 시 규칙명·0학점 placeholder로 노출하기 위해 사용한다.
@@ -54,9 +59,9 @@ final class GraduationAreaDetailAssembler {
                     .filter(Objects::nonNull)
                     .findFirst()
                     .orElse(null);
-            // 미등록 과목이지만 사용자가 이수했다면 pdfAreaName에서 area를 추론
+            // 미등록 과목이지만 사용자가 수강했다면(이수 우선, 없으면 미이수 기록) pdfAreaName에서 area를 추론
             if (ruleArea == null) {
-                ruleArea = allPassed.stream()
+                ruleArea = Stream.concat(allPassed.stream(), allFailed.stream())
                         .filter(cr -> context.codeMatchesAny(cr.courseCode(), codes))
                         .findFirst()
                         .map(EvaluationCourse::pdfAreaName)
@@ -93,10 +98,8 @@ final class GraduationAreaDetailAssembler {
                     .computeIfAbsent(areaOf(cr, allCls, courseType, fallbackArea), k -> new ArrayList<>())
                     .add(cr);
         }
-        // 미이수(F·NP) 과목은 수강 기록으로만 보여 준다. 이수 학점·충족 판정에는 넣지 않는다.
         LinkedHashMap<String, List<EvaluationCourse>> failedByArea = new LinkedHashMap<>();
-        for (EvaluationCourse cr : context.getGradedCoursesByType(courseType)) {
-            if (cr.passed()) continue;
+        for (EvaluationCourse cr : allFailed) {
             String area = areaOf(cr, allCls, courseType, fallbackArea);
             failedByArea.computeIfAbsent(area, k -> new ArrayList<>()).add(cr);
             coursesByArea.computeIfAbsent(area, k -> new ArrayList<>());
@@ -145,6 +148,9 @@ final class GraduationAreaDetailAssembler {
                 if (isRuleSatisfied(rr.rule(), resultByRuleId)) continue;
                 String ruleArea = rr.areaName() != null ? rr.areaName() : fallbackArea;
                 if (!areaName.equals(ruleArea)) continue;
+                // 그 과목을 듣고 미이수(F·NP)했다면 아래 수강 기록 항목이 미충족 표시를 대신한다.
+                if (failedByArea.getOrDefault(areaName, List.of()).stream()
+                        .anyMatch(cr -> context.codeMatchesAny(cr.courseCode(), rr.codes()))) continue;
                 items.add(new AreaDetailReadModel.CourseItem(
                         extractCourseTitle(rr.rule().ruleName()), 0, "UNSATISFIED", null));
             }

@@ -221,8 +221,8 @@ class GraduationAreaDisplayTest {
                         AreaDetailReadModel.CourseItem::credit,
                         AreaDetailReadModel.CourseItem::status,
                         AreaDetailReadModel.CourseItem::grade)
+                // 필수 과목을 F로 들은 기록이 있으면 0학점 자리표시 대신 그 기록이 미충족으로 보인다.
                 .containsExactly(
-                        tuple("GEN0003 과목", 0, "UNSATISFIED", null),
                         tuple("GEN0001 과목", 3, "OPTIONAL", "A0"),
                         tuple("GEN0002 과목", 2, "OPTIONAL", "F"),
                         tuple("GEN0003 과목", 3, "UNSATISFIED", "F"));
@@ -233,6 +233,39 @@ class GraduationAreaDisplayTest {
                 .extracting(AreaDetailReadModel.CourseItem::credit, AreaDetailReadModel.CourseItem::grade)
                 .containsExactly(tuple(1, "NP"));
         assertThat(detail.creditStatus().earnedCredits()).isEqualTo(3);
+        assertThat(detail.unsatisfiedReasons()).containsExactly("GEN0003 과목은 필수");
+    }
+
+    @Test
+    void 분류_없는_필수과목을_F로_들었으면_원문_영역에_수강_기록으로_묶는다() {
+        var transcript = transcript(List.of(
+                new CourseRecordView("2024-1", "PRI0006", "학기", "수학", "공학선형대수학", 3, false, false, "F"),
+                new CourseRecordView("2023-1", "PRI0001", "학기", "수학", "미적분학", 3, true, false, "B0")));
+        var classifications = Map.of(
+                "PRI0006", new CourseClassificationView(CourseType.ACADEMIC_FOUNDATION, null, null, null),
+                "PRI0001", new CourseClassificationView(CourseType.ACADEMIC_FOUNDATION, null, null, null));
+        var required = new GraduationRuleView(
+                1L,
+                "REQUIRED_COURSE",
+                CourseType.ACADEMIC_FOUNDATION,
+                "공학선형대수학은 필수",
+                "{\"courseCodes\":[\"PRI0006\"]}");
+
+        var detail = detail(
+                CourseType.ACADEMIC_FOUNDATION,
+                transcript,
+                classifications,
+                List.of(required),
+                Map.of(1L, new RuleResult(required.ruleName(), false)));
+
+        assertThat(detail.areaDetails()).singleElement().satisfies(section -> {
+            assertThat(section.areaName()).isEqualTo("수학");
+            assertThat(section.earnedCredits()).isEqualTo(3);
+            assertThat(section.satisfied()).isFalse();
+            assertThat(section.items())
+                    .extracting(AreaDetailReadModel.CourseItem::title, AreaDetailReadModel.CourseItem::status)
+                    .containsExactly(tuple("미적분학", "OPTIONAL"), tuple("공학선형대수학", "UNSATISFIED"));
+        });
     }
 
     @Test
@@ -258,7 +291,9 @@ class GraduationAreaDisplayTest {
         // 실제 조회 서비스와 동일한 복수전공 수강별 분류 보충 경로 (미이수 수강 기록 포함)
         context.getGradedCoursesByType(type)
                 .forEach(record -> allClassifications.put(record.courseCode(), context.getClassification(record)));
-        return assembler.assembleAreaDetail(type, rules, rules, results, context, allClassifications, List.of());
+        // 실제 조회 서비스처럼 학생에게 적용되는 필수 학수번호를 충족·미충족 표시 기준으로 넘긴다.
+        var requiredCodes = assembler.applicableRequiredCourseCodes(rules, transcript.englishLevel(), type);
+        return assembler.assembleAreaDetail(type, rules, rules, results, context, allClassifications, requiredCodes);
     }
 
     private CourseRecordView course(String code, String category, String area) {
