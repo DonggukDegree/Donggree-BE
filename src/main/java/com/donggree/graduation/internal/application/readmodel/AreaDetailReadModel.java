@@ -30,6 +30,7 @@ public record AreaDetailReadModel(
 
     /**
      * status: SATISFIED(필수 이수), UNSATISFIED(필수 미이수), OPTIONAL(선택 이수)
+     * credit: 이수 학점. 미이수 필수 placeholder는 0, 미이수(F·NP) 수강 기록은 수강 학점(영역·탭 이수 학점 합계에는 미포함)
      * detail: title이 alias(소분류명)인 경우 실제 수강 과목명 목록, 단일 과목이면 null
      * grade: 단일 과목의 성적 원시값. 소분류 묶음·미이수 필수 placeholder는 null
      * detailGrades: detail과 같은 순서의 과목별 성적. detail이 null이면 null

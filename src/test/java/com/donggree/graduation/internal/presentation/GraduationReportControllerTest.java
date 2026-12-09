@@ -267,7 +267,8 @@ class GraduationReportControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.areaDetails[].items[].title")
                                         .description("과목명 또는 소분류 별명"),
                                 fieldWithPath("result.areaDetails[].items[].credit")
-                                        .description("이수 학점 (미이수 필수과목은 0)"),
+                                        .description("이수 학점 (미이수 필수과목 placeholder는 0, F·NP 수강 기록은 수강 학점이며 "
+                                                + "영역·이수구분 이수 학점 합계에는 미포함)"),
                                 fieldWithPath("result.areaDetails[].items[].status")
                                         .description("SATISFIED(필수 이수) | UNSATISFIED(필수 미이수) | OPTIONAL(선택 이수)"),
                                 fieldWithPath("result.areaDetails[].items[].detail")

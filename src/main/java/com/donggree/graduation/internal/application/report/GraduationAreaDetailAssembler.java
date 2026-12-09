@@ -89,14 +89,17 @@ final class GraduationAreaDetailAssembler {
 
         LinkedHashMap<String, List<EvaluationCourse>> coursesByArea = new LinkedHashMap<>();
         for (EvaluationCourse cr : allPassed) {
-            CourseClassification cls = cr.courseCode() != null ? allCls.get(cr.courseCode()) : null;
-            String area;
-            if (cls != null && cls.areaName() != null) {
-                area = resolveAreaName(cls.areaName(), courseType, fallbackArea);
-            } else {
-                area = resolveAreaName(cr.pdfAreaName(), courseType, fallbackArea);
-            }
-            coursesByArea.computeIfAbsent(area, k -> new ArrayList<>()).add(cr);
+            coursesByArea
+                    .computeIfAbsent(areaOf(cr, allCls, courseType, fallbackArea), k -> new ArrayList<>())
+                    .add(cr);
+        }
+        // 미이수(F·NP) 과목은 수강 기록으로만 보여 준다. 이수 학점·충족 판정에는 넣지 않는다.
+        LinkedHashMap<String, List<EvaluationCourse>> failedByArea = new LinkedHashMap<>();
+        for (EvaluationCourse cr : context.getGradedCoursesByType(courseType)) {
+            if (cr.passed()) continue;
+            String area = areaOf(cr, allCls, courseType, fallbackArea);
+            failedByArea.computeIfAbsent(area, k -> new ArrayList<>()).add(cr);
+            coursesByArea.computeIfAbsent(area, k -> new ArrayList<>());
         }
         // 미충족 필수과목 영역도 섹션에 포함 (충족된 필수는 학생이 실제 이수한 영역에 자연히 표시됨)
         for (RequiredRule rr : requiredRules) {
@@ -162,6 +165,13 @@ final class GraduationAreaDetailAssembler {
                 items.add(new AreaDetailReadModel.CourseItem(
                         cr.courseName(), cr.credits(), "OPTIONAL", null, cr.grade(), null));
             }
+            // 미이수 과목: 수강 학점·성적을 그대로 보이되, 필수 학수번호면 미충족, 그 외는 선택으로 표시한다.
+            for (EvaluationCourse cr : failedByArea.getOrDefault(areaName, List.of())) {
+                String failedStatus =
+                        context.codeMatchesAny(cr.courseCode(), roleRequiredCodes) ? "UNSATISFIED" : "OPTIONAL";
+                items.add(new AreaDetailReadModel.CourseItem(
+                        cr.courseName(), cr.credits(), failedStatus, null, cr.grade(), null));
+            }
 
             int earnedCredits =
                     areaCourses.stream().mapToInt(EvaluationCourse::credits).sum();
@@ -205,6 +215,15 @@ final class GraduationAreaDetailAssembler {
             if (idx > 0) return ruleName.substring(0, idx);
         }
         return ruleName;
+    }
+
+    private static String areaOf(
+            EvaluationCourse cr, Map<String, CourseClassification> allCls, CourseType courseType, String fallback) {
+        CourseClassification cls = cr.courseCode() != null ? allCls.get(cr.courseCode()) : null;
+        if (cls != null && cls.areaName() != null) {
+            return resolveAreaName(cls.areaName(), courseType, fallback);
+        }
+        return resolveAreaName(cr.pdfAreaName(), courseType, fallback);
     }
 
     static String resolveAreaName(String areaName, CourseType courseType, String fallback) {

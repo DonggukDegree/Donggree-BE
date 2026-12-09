@@ -178,9 +178,61 @@ class GraduationAreaDisplayTest {
                 .containsExactly(
                         tuple("실험", null, List.of("B0", "C+")),
                         tuple("GEN0001 과목", "A+", null),
-                        tuple("GEN0005 과목", "P", null)));
+                        tuple("GEN0005 과목", "P", null),
+                        tuple("GEN0004 과목", "F", null)));
         // (A+ 4.5×3 + B0 3.0×1 + C+ 2.5×2 + F 0×3) / 9 = 2.39, P·다른 이수구분 제외
         assertThat(detail.gpa()).isEqualByComparingTo("2.39");
+    }
+
+    @Test
+    void 미이수_과목은_수강_학점과_성적을_보이되_이수_학점과_충족_판정에서는_뺀다() {
+        var transcript = transcript(List.of(
+                graded("GEN0001", 3, "A0", true),
+                graded("GEN0002", 2, "F", false),
+                graded("GEN0003", 3, "F", false),
+                new CourseRecordView("2023-1", "GEN0004", "공교", "소통", "GEN0004 과목", 1, false, false, "NP")));
+        var classifications = Map.of(
+                "GEN0001", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0002", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0003", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0004", new CourseClassificationView(CourseType.COMMON_GENERAL, "소통", null, null));
+        var required = new GraduationRuleView(
+                1L, "REQUIRED_COURSE", CourseType.COMMON_GENERAL, "GEN0003 과목은 필수", "{\"courseCodes\":[\"GEN0003\"]}");
+        var context = EvaluationTestInputs.report(transcript, classifications);
+        var allClassifications = new HashMap<>(EvaluationInputMapper.classifications(classifications));
+        var detail = assembler.assembleAreaDetail(
+                CourseType.COMMON_GENERAL,
+                List.of(required),
+                List.of(required),
+                Map.of(1L, new RuleResult(required.ruleName(), false)),
+                context,
+                allClassifications,
+                List.of("GEN0003"));
+
+        assertThat(detail.areaDetails())
+                .extracting(AreaDetailReadModel.AreaSection::areaName)
+                .containsExactly("기초", "소통");
+        var basic = detail.areaDetails().get(0);
+        assertThat(basic.earnedCredits()).isEqualTo(3);
+        assertThat(basic.satisfied()).isFalse();
+        assertThat(basic.items())
+                .extracting(
+                        AreaDetailReadModel.CourseItem::title,
+                        AreaDetailReadModel.CourseItem::credit,
+                        AreaDetailReadModel.CourseItem::status,
+                        AreaDetailReadModel.CourseItem::grade)
+                .containsExactly(
+                        tuple("GEN0003 과목", 0, "UNSATISFIED", null),
+                        tuple("GEN0001 과목", 3, "OPTIONAL", "A0"),
+                        tuple("GEN0002 과목", 2, "OPTIONAL", "F"),
+                        tuple("GEN0003 과목", 3, "UNSATISFIED", "F"));
+        // 미이수 과목만 있는 영역도 기록으로 보이고 이수 학점은 0이다.
+        var communication = detail.areaDetails().get(1);
+        assertThat(communication.earnedCredits()).isZero();
+        assertThat(communication.items())
+                .extracting(AreaDetailReadModel.CourseItem::credit, AreaDetailReadModel.CourseItem::grade)
+                .containsExactly(tuple(1, "NP"));
+        assertThat(detail.creditStatus().earnedCredits()).isEqualTo(3);
     }
 
     @Test
@@ -203,8 +255,8 @@ class GraduationAreaDisplayTest {
             Map<Long, RuleResult> results) {
         var context = EvaluationTestInputs.report(transcript, classifications);
         var allClassifications = new HashMap<>(EvaluationInputMapper.classifications(classifications));
-        // 실제 조회 서비스와 동일한 복수전공 수강별 분류 보충 경로
-        context.getPassedCoursesByType(type)
+        // 실제 조회 서비스와 동일한 복수전공 수강별 분류 보충 경로 (미이수 수강 기록 포함)
+        context.getGradedCoursesByType(type)
                 .forEach(record -> allClassifications.put(record.courseCode(), context.getClassification(record)));
         return assembler.assembleAreaDetail(type, rules, rules, results, context, allClassifications, List.of());
     }
