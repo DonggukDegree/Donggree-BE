@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /** 영역별 과목·소분류와 이수 상태 표시 조립. */
 final class GraduationAreaDetailAssembler {
@@ -39,6 +40,10 @@ final class GraduationAreaDetailAssembler {
 
         String fallbackArea = ReportCreditTargets.courseTypeKoreanName(courseType);
         List<EvaluationCourse> allPassed = context.getPassedCoursesByType(courseType);
+        // 미이수(F·NP) 과목은 수강 기록으로만 보여 준다. 이수 학점·충족 판정에는 넣지 않는다.
+        List<EvaluationCourse> allFailed = context.getGradedCoursesByType(courseType).stream()
+                .filter(cr -> !cr.passed())
+                .toList();
         String studentEnglishLevel = context.getTranscript().englishLevel();
 
         // 이 이수구분에 속한 필수 규칙 — 미충족 시 규칙명·0학점 placeholder로 노출하기 위해 사용한다.
@@ -54,9 +59,9 @@ final class GraduationAreaDetailAssembler {
                     .filter(Objects::nonNull)
                     .findFirst()
                     .orElse(null);
-            // 미등록 과목이지만 사용자가 이수했다면 pdfAreaName에서 area를 추론
+            // 미등록 과목이지만 사용자가 수강했다면(이수 우선, 없으면 미이수 기록) pdfAreaName에서 area를 추론
             if (ruleArea == null) {
-                ruleArea = allPassed.stream()
+                ruleArea = Stream.concat(allPassed.stream(), allFailed.stream())
                         .filter(cr -> context.codeMatchesAny(cr.courseCode(), codes))
                         .findFirst()
                         .map(EvaluationCourse::pdfAreaName)
@@ -89,14 +94,15 @@ final class GraduationAreaDetailAssembler {
 
         LinkedHashMap<String, List<EvaluationCourse>> coursesByArea = new LinkedHashMap<>();
         for (EvaluationCourse cr : allPassed) {
-            CourseClassification cls = cr.courseCode() != null ? allCls.get(cr.courseCode()) : null;
-            String area;
-            if (cls != null && cls.areaName() != null) {
-                area = resolveAreaName(cls.areaName(), courseType, fallbackArea);
-            } else {
-                area = resolveAreaName(cr.pdfAreaName(), courseType, fallbackArea);
-            }
-            coursesByArea.computeIfAbsent(area, k -> new ArrayList<>()).add(cr);
+            coursesByArea
+                    .computeIfAbsent(areaOf(cr, allCls, courseType, fallbackArea), k -> new ArrayList<>())
+                    .add(cr);
+        }
+        LinkedHashMap<String, List<EvaluationCourse>> failedByArea = new LinkedHashMap<>();
+        for (EvaluationCourse cr : allFailed) {
+            String area = areaOf(cr, allCls, courseType, fallbackArea);
+            failedByArea.computeIfAbsent(area, k -> new ArrayList<>()).add(cr);
+            coursesByArea.computeIfAbsent(area, k -> new ArrayList<>());
         }
         // 미충족 필수과목 영역도 섹션에 포함 (충족된 필수는 학생이 실제 이수한 영역에 자연히 표시됨)
         for (RequiredRule rr : requiredRules) {
@@ -134,13 +140,17 @@ final class GraduationAreaDetailAssembler {
 
             // 충족된 필수 과목 (학생이 실제 이수한 과목명·학점)
             for (EvaluationCourse cr : requiredFulfilled) {
-                items.add(new AreaDetailReadModel.CourseItem(cr.courseName(), cr.credits(), "SATISFIED", null));
+                items.add(new AreaDetailReadModel.CourseItem(
+                        cr.courseName(), cr.credits(), "SATISFIED", null, cr.grade(), null));
             }
             // 미충족 필수 과목 placeholder (규칙명·0학점) — 규칙이 속한 이수구분 탭에만 노출
             for (RequiredRule rr : requiredRules) {
                 if (isRuleSatisfied(rr.rule(), resultByRuleId)) continue;
                 String ruleArea = rr.areaName() != null ? rr.areaName() : fallbackArea;
                 if (!areaName.equals(ruleArea)) continue;
+                // 그 과목을 듣고 미이수(F·NP)했다면 아래 수강 기록 항목이 미충족 표시를 대신한다.
+                if (failedByArea.getOrDefault(areaName, List.of()).stream()
+                        .anyMatch(cr -> context.codeMatchesAny(cr.courseCode(), rr.codes()))) continue;
                 items.add(new AreaDetailReadModel.CourseItem(
                         extractCourseTitle(rr.rule().ruleName()), 0, "UNSATISFIED", null));
             }
@@ -151,11 +161,22 @@ final class GraduationAreaDetailAssembler {
                         subCourses.stream().mapToInt(EvaluationCourse::credits).sum();
                 List<String> detail =
                         subCourses.stream().map(EvaluationCourse::courseName).toList();
+                // 성적이 없는 과목이 섞여도 detail과 순서를 맞추도록 null 자리를 유지한다. (Stream.toList는 null 허용)
+                List<String> detailGrades =
+                        subCourses.stream().map(EvaluationCourse::grade).toList();
                 String subStatus = resolveSubCategoryStatus(subCat, areaRules, resultByRuleId);
-                items.add(new AreaDetailReadModel.CourseItem(subCat, subEarned, subStatus, detail));
+                items.add(new AreaDetailReadModel.CourseItem(subCat, subEarned, subStatus, detail, null, detailGrades));
             }
             for (EvaluationCourse cr : individualOptional) {
-                items.add(new AreaDetailReadModel.CourseItem(cr.courseName(), cr.credits(), "OPTIONAL", null));
+                items.add(new AreaDetailReadModel.CourseItem(
+                        cr.courseName(), cr.credits(), "OPTIONAL", null, cr.grade(), null));
+            }
+            // 미이수 과목: 수강 학점·성적을 그대로 보이되, 필수 학수번호면 미충족, 그 외는 선택으로 표시한다.
+            for (EvaluationCourse cr : failedByArea.getOrDefault(areaName, List.of())) {
+                String failedStatus =
+                        context.codeMatchesAny(cr.courseCode(), roleRequiredCodes) ? "UNSATISFIED" : "OPTIONAL";
+                items.add(new AreaDetailReadModel.CourseItem(
+                        cr.courseName(), cr.credits(), failedStatus, null, cr.grade(), null));
             }
 
             int earnedCredits =
@@ -200,6 +221,15 @@ final class GraduationAreaDetailAssembler {
             if (idx > 0) return ruleName.substring(0, idx);
         }
         return ruleName;
+    }
+
+    private static String areaOf(
+            EvaluationCourse cr, Map<String, CourseClassification> allCls, CourseType courseType, String fallback) {
+        CourseClassification cls = cr.courseCode() != null ? allCls.get(cr.courseCode()) : null;
+        if (cls != null && cls.areaName() != null) {
+            return resolveAreaName(cls.areaName(), courseType, fallback);
+        }
+        return resolveAreaName(cr.pdfAreaName(), courseType, fallback);
     }
 
     static String resolveAreaName(String areaName, CourseType courseType, String fallback) {

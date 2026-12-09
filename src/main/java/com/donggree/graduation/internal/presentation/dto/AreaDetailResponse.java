@@ -1,16 +1,18 @@
 package com.donggree.graduation.internal.presentation.dto;
 
 import com.donggree.graduation.internal.application.readmodel.AreaDetailReadModel;
+import java.math.BigDecimal;
 import java.util.List;
 
 /** 영역별 이수 현황의 HTTP 계약. */
 public record AreaDetailResponse(
-        List<AreaSection> areaDetails, List<String> unsatisfiedReasons, CreditStatus creditStatus) {
+        List<AreaSection> areaDetails, List<String> unsatisfiedReasons, CreditStatus creditStatus, BigDecimal gpa) {
     public static AreaDetailResponse from(AreaDetailReadModel source) {
         return new AreaDetailResponse(
                 source.areaDetails().stream().map(AreaSection::from).toList(),
                 source.unsatisfiedReasons(),
-                CreditStatus.from(source.creditStatus()));
+                CreditStatus.from(source.creditStatus()),
+                source.gpa());
     }
 
     public record AreaSection(
@@ -25,9 +27,16 @@ public record AreaDetailResponse(
         }
     }
 
-    public record CourseItem(String title, int credit, String status, List<String> detail) {
+    public record CourseItem(
+            String title, int credit, String status, List<String> detail, String grade, List<String> detailGrades) {
         static CourseItem from(AreaDetailReadModel.CourseItem source) {
-            return new CourseItem(source.title(), source.credit(), source.status(), source.detail());
+            return new CourseItem(
+                    source.title(),
+                    source.credit(),
+                    source.status(),
+                    source.detail(),
+                    source.grade(),
+                    source.detailGrades());
         }
     }
 

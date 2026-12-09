@@ -56,9 +56,12 @@ class ReportResponseContractTest {
                         6,
                         false,
                         List.of(
-                                new AreaDetailReadModel.CourseItem("과목", 3, "OPTIONAL", null),
-                                new AreaDetailReadModel.CourseItem("실험", 0, "UNSATISFIED", List.of())))),
+                                new AreaDetailReadModel.CourseItem("과목", 3, "OPTIONAL", null, "A+", null),
+                                new AreaDetailReadModel.CourseItem("실험", 0, "UNSATISFIED", List.of()),
+                                new AreaDetailReadModel.CourseItem(
+                                        "개론", 4, "OPTIONAL", List.of("개론1", "개론2"), null, List.of("B+", "P"))))),
                 List.of("미충족 기준"),
-                new AreaDetailReadModel.CreditStatus(3, 6, 3));
+                new AreaDetailReadModel.CreditStatus(3, 6, 3),
+                new BigDecimal("4.13"));
     }
 }
