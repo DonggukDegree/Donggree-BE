@@ -1,0 +1,30 @@
+# 보안 패치 PR만 받는다(일반 버전 업데이트 PR은 끔).
+# 보안 업데이트 자체는 레포 Settings → Code security → Dependabot security updates를 켜야 동작한다.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 0
+    labels: ["🐛 fix", "🏗️ 공통"]
+    groups:
+      security-patches:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 0
+    labels: ["🐛 fix", "🏗️ 공통"]
+    groups:
+      security-patches:
+        applies-to: security-updates
+        patterns: ["*"]
