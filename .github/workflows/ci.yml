@@ -63,6 +63,9 @@ jobs:
           docker run --rm -v "$PWD:/w:ro" -w /w python:3.12-alpine sh -c "pip install -q --disable-pip-version-check --root-user-action=ignore pyyaml==6.0.2 && python monitoring/alerting/generate_grafana.py --check"
           docker run --rm -v "$PWD/monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro" grafana/loki:3.3.2 -config.file=/etc/loki/local-config.yaml -verify-config=true
 
+      - name: Test Weekly Report Scripts
+        run: python3 -m unittest discover -s scripts/weekly-report -v
+
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@v5
         if: always()
