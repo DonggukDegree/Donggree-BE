@@ -625,6 +625,146 @@ groups:
       group_interval: 5m
       repeat_interval: 6h
 - orgId: 1
+  name: donggree-slo
+  folder: Donggree
+  interval: 5m
+  rules:
+  - uid: donggree-error-budget-burn
+    title: DonggreeErrorBudgetBurn
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[6h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[6h])), 1) > 0.03 and on() sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[30m])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[30m])), 1) > 0.03 and on() sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[6h])) >= 100
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 오류 예산 빠르게 소진 중 (6시간 오류율 {{ with $values.A }}{{ .Value | humanizePercentage }}{{ end }})
+      description: 이 속도면 5일 안에 이번 달 가용성 목표(99.5%)를 넘깁니다. 대시보드 "실패 엔드포인트 Top 10" 과 "업무 코드·단계·원인별 실패 요청수" 에서 같은 API·원인이 반복되는지 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-error-budget-slow-burn
+    title: DonggreeErrorBudgetSlowBurn
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: ( sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[1d])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[1d])), 1) > 0.015 and on() sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[2h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[2h])), 1) > 0.015 and on() sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[1d])) >= 200 ) unless on() sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[6h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[6h])), 1) > 0.03
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 오류 예산 꾸준히 소진 중 (1일 오류율 {{ with $values.A }}{{ .Value | humanizePercentage }}{{ end }})
+      description: 큰 장애는 아니지만 서버 오류가 하루 종일 이어지고 있습니다. 이 속도면 10일 안에 이번 달 목표를 넘깁니다. "실패 엔드포인트 Top 10" 을 구간 24시간으로 보고 특정 API·외부 연동(R2·SMTP·카카오) 문제인지 확인하세요.
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+  - uid: donggree-latency-budget-burn
+    title: DonggreeLatencyBudgetBurn
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: 1 - sum(increase(http_server_requests_seconds_bucket{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*",le="0.3"}[1d])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[1d])), 1) > 0.15 and on() 1 - sum(increase(http_server_requests_seconds_bucket{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*",le="0.3"}[2h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[2h])), 1) > 0.15 and on() sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[1d])) >= 200
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - -1
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    labels:
+      service: donggree
+      severity: warning
+    annotations:
+      summary: 응답 속도 목표 미달 지속 (1일 300ms 초과 {{ with $values.A }}{{ .Value | humanizePercentage }}{{ end }})
+      description: '일반 API 응답이 하루 내내 느립니다(목표: 95% 가 300ms 안). 대시보드 "p95 응답시간 (엔드포인트별)" 에서 느린 API 를, "가장 느린 쿼리 Top 10" 과 "DB 커넥션 풀 점유율" 에서 DB 원인을 확인하세요.'
+    isPaused: false
+    notification_settings:
+      receiver: donggree-discord
+      group_by:
+      - alertname
+      - grafana_folder
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 6h
+- orgId: 1
   name: donggree-features
   folder: Donggree
   interval: 1m

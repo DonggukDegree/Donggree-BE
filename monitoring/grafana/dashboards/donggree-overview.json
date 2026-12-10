@@ -111,11 +111,66 @@
       "options": { "showThresholdMarkers": true, "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
       "targets": [{ "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "max(jvm_gc_live_data_size_bytes{job=\"donggree-backend\"} / jvm_gc_max_data_size_bytes{job=\"donggree-backend\"})", "legendFormat": "", "instant": true }]
     },
-    { "type": "row", "id": 100, "title": "🚀 API 성능 (Throughput & Latency)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 } },
+    { "type": "row", "id": 210, "title": "🎯 SLO — 사용자가 느끼는 품질 (목표: 가용성 99.5%·일반 API 300ms 이내 95%·30일)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 } },
+    {
+      "id": 211, "type": "stat", "title": "가용성 (구간)",
+      "description": "SLI = 서버 오류(5xx)가 아닌 응답 비율. 비로그인 401·없는 주소 404 같은 정상 4xx는 성공으로 본다. 목표(SLO) 99.5% — 빨간색이면 목표 미달. 판정 대상: /actuator·관리자 경로를 뺀 전체 API.",
+      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 0.995 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "1 - (sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"5..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__range])) or vector(0)) / sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__range]))", "legendFormat": "가용성 (구간)", "instant": true } ]
+    },
+    {
+      "id": 212, "type": "stat", "title": "오류 예산 남은 비율 (30일)",
+      "description": "30일 동안 허용되는 서버 오류량(요청의 0.5%) 중 아직 쓰지 않은 비율. 0% 아래(빨강)면 이번 달 목표를 이미 넘긴 것 — 기능 추가보다 안정화가 먼저. Prometheus 보관 기간이 30일보다 짧으면 보관된 기간만으로 계산된다.",
+      "gridPos": { "h": 6, "w": 4, "x": 4, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 0 }, { "color": "green", "value": 0.5 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "1 - ((sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"5..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[30d])) or vector(0)) / sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[30d]))) / 0.005", "legendFormat": "오류 예산 남은 비율 (30일)", "instant": true } ]
+    },
+    {
+      "id": 213, "type": "stat", "title": "오류 예산 소진 속도 (최근 1시간)",
+      "description": "지금 속도로 오류가 나면 예산을 몇 배 빠르게 쓰는지. 1x = 30일에 딱 맞게 소진. 6x 이상 6시간·3x 이상 하루 지속이면 경보(DonggreeErrorBudgetBurn·SlowBurn). 요청이 거의 없으면 0.",
+      "gridPos": { "h": 6, "w": 4, "x": 8, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "x", "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "orange", "value": 3 }, { "color": "red", "value": 6 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "((sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"5..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[1h])) or vector(0)) / clamp_min(sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[1h])), 1)) / 0.005", "legendFormat": "오류 예산 소진 속도 (최근 1시간)", "instant": true } ]
+    },
+    {
+      "id": 214, "type": "stat", "title": "일반 API 300ms 이내 (구간)",
+      "description": "SLI = 300ms 안에 응답한 요청 비율. 목표 95%. PDF 성적표 처리·관리자 리포트 미리보기·사진 업로드 같은 무거운 API는 오른쪽 패널에서 따로 본다.",
+      "gridPos": { "h": 6, "w": 4, "x": 12, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 0.95 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "sum(increase(http_server_requests_seconds_bucket{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*\",le=\"0.3\"}[$__range])) / sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*\"}[$__range]))", "legendFormat": "일반 API 300ms 이내 (구간)", "instant": true } ]
+    },
+    {
+      "id": 215, "type": "stat", "title": "무거운 API 5초 이내 (구간)",
+      "description": "성적표 업로드·리포트(/api/users/me/reports), 관리자 리포트 미리보기, 동아리 사진 업로드가 5초 안에 끝난 비율. 목표 99%. 요청이 없으면 No data.",
+      "gridPos": { "h": 6, "w": 4, "x": 16, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 0.99 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "sum(increase(http_server_requests_seconds_bucket{job=\"donggree-backend\",uri=~\"/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*\",le=\"5.0\"}[$__range])) / sum(increase(http_server_requests_seconds_count{job=\"donggree-backend\",uri=~\"/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*\"}[$__range]))", "legendFormat": "무거운 API 5초 이내 (구간)", "instant": true } ]
+    },
+    {
+      "id": 216, "type": "stat", "title": "DB 커넥션 풀 점유율 (현재)",
+      "description": "사용 중 커넥션 ÷ 최대 커넥션(HikariCP). 70%를 넘는 일이 잦으면 느린 쿼리나 커넥션을 오래 잡는 코드가 있다는 뜻. 대기(pending)가 5분 넘게 생기면 경보.",
+      "gridPos": { "h": 6, "w": 4, "x": 20, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 0, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.7 }, { "color": "red", "value": 0.9 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "max(hikaricp_connections_active{job=\"donggree-backend\"} / hikaricp_connections_max{job=\"donggree-backend\"})", "legendFormat": "DB 커넥션 풀 점유율 (현재)" } ]
+    },
+    { "type": "row", "id": 100, "title": "🚀 API 성능 (Throughput & Latency)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 13 } },
     {
       "id": 1, "type": "timeseries", "title": "RPS / TPS (초당 요청수)",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 7 },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 14 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "reqps", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 20, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -127,7 +182,7 @@
     {
       "id": 2, "type": "timeseries", "title": "p95 응답시간 (엔드포인트별)",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 7 },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 14 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "s", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.3 }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -136,27 +191,27 @@
     {
       "id": 3, "type": "timeseries", "title": "p99 응답시간 (엔드포인트별)",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 7 },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 14 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "s", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.5 }, { "color": "red", "value": 1.5 } ] } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
       "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "histogram_quantile(0.99, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval])))", "legendFormat": "{{uri}}" } ]
     },
 
-    { "type": "row", "id": 101, "title": "✅ API 성공 / 실패", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 } },
+    { "type": "row", "id": 101, "title": "✅ API 성공 / 실패", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 21 } },
     {
-      "id": 4, "type": "stat", "title": "정상 처리율",
-      "description": "2xx·3xx(카카오 로그인 리다이렉트)와 비로그인 방문자의 로그인 확인(/api/users/me 401)을 정상으로 본 비율. 진짜 서버 문제는 오른쪽 서버 오류율(5xx)과 아래 오류 원인 추적에서 본다. 메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 15 },
+      "id": 4, "type": "stat", "title": "클라이언트 오류율 (4xx, 참고)",
+      "description": "실패가 아닌 참고값. 잘못된 요청·권한 없음·없는 주소·요청 제한(400·401·403·404·429) 비율. 비로그인 방문자의 로그인 확인(/api/users/me 401)은 정상 동작이라 뺀다. 급증하면 FE가 로그인 없이 회원 API를 부르는지, 요청 제한이 걸리는지 아래 실패 엔드포인트 표에서 확인. 서비스 품질(가용성)은 위 SLO 줄에서 본다. /actuator와 관리자 경로 제외.",
+      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 22 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 0.95 }, { "color": "green", "value": 0.99 } ] } }, "overrides": [] },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "blue", "value": null } ] } }, "overrides": [] },
       "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "(sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"[23]..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval])) + (sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri=\"/api/users/me\",status=\"401\"}[$__rate_interval])) or vector(0))) / sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval]))", "legendFormat": "정상 처리율" } ]
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "clamp_min((sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",status=~\"4..\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval])) or vector(0)) - (sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri=\"/api/users/me\",status=\"401\"}[$__rate_interval])) or vector(0)), 0) / sum(rate(http_server_requests_seconds_count{job=\"donggree-backend\",uri!~\"/(actuator|api/admin|admin)(/.*)?\"}[$__rate_interval]))", "legendFormat": "클라이언트 오류율" } ]
     },
     {
       "id": 5, "type": "stat", "title": "총 요청수 (구간)",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 6, "w": 4, "x": 4, "y": 15 },
+      "gridPos": { "h": 6, "w": 4, "x": 4, "y": 22 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "blue", "value": null } ] } }, "overrides": [] },
       "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
@@ -165,7 +220,7 @@
     {
       "id": 206, "type": "stat", "title": "서버 오류율 (5xx)",
       "description": "서버가 처리하지 못한 요청 비율. 0이 아니면 아래 '오류 원인 추적'의 업무 코드·단계·원인 요약(cause_summary)으로 원인을 본다. /actuator와 관리자 경로 제외.",
-      "gridPos": { "h": 6, "w": 4, "x": 8, "y": 15 },
+      "gridPos": { "h": 6, "w": 4, "x": 8, "y": 22 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "decimals": 2, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.001 }, { "color": "red", "value": 0.01 } ] } }, "overrides": [] },
       "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": [ "lastNotNull" ] } },
@@ -176,7 +231,7 @@
     {
       "id": 6, "type": "timeseries", "title": "상태코드별 요청율",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 15 },
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 22 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "reqps", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 30, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "normal" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -185,7 +240,7 @@
     {
       "id": 7, "type": "table", "title": "실패 엔드포인트 Top 10 (4xx/5xx, 구간)",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 21 },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 28 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "custom": { "align": "auto" } }, "overrides": [] },
       "options": { "showHeader": true, "cellHeight": "sm" },
@@ -195,7 +250,7 @@
     {
       "id": 8, "type": "table", "title": "요청 많은 엔드포인트 Top 10 (구간)",
       "description": "메트릭 수집·상태 확인용 /actuator와 관리자 /api/admin·/admin 경로 제외. URI 라벨 기준 집계이며 일반 API를 호출한 관리자 계정까지 구분하지 않음.",
-      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 21 },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 28 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "custom": { "align": "auto" } }, "overrides": [] },
       "options": { "showHeader": true, "cellHeight": "sm" },
@@ -203,10 +258,10 @@
       "transformations": [ { "id": "organize", "options": { "excludeByName": { "Time": true, "__name__": true, "instance": true, "job": true, "application": true, "outcome": true, "exception": true, "status": true }, "renameByName": { "Value": "요청수", "method": "메서드", "uri": "엔드포인트" } } } ]
     },
 
-    { "type": "row", "id": 102, "title": "🗄️ Database", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 30 } },
+    { "type": "row", "id": 102, "title": "🗄️ Database", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 37 } },
     {
       "id": 9, "type": "timeseries", "title": "HikariCP 커넥션 풀",
-      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 31 },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 38 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "none", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -219,7 +274,7 @@
     },
     {
       "id": 13, "type": "timeseries", "title": "DB 커넥션 수 (Postgres)",
-      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 31 },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 38 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "none", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -228,7 +283,7 @@
     {
       "id": 11, "type": "timeseries", "title": "DB 버퍼 캐시 히트율",
       "description": "PostgreSQL 버퍼 캐시 적중률. 1.0(100%)에 가까울수록 좋음.",
-      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 31 },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 38 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "color": { "mode": "thresholds" }, "custom": { "drawStyle": "line", "fillOpacity": 20, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 0.9 }, { "color": "green", "value": 0.99 } ] } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -237,7 +292,7 @@
     {
       "id": 30, "type": "timeseries", "title": "쿼리 시간 — 앱 관점 (HikariCP 사용시간)",
       "description": "커넥션 획득 후 반납까지 시간 ≈ 쿼리+처리 시간(앱 측).",
-      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 38 },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 45 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "s", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -246,7 +301,7 @@
     {
       "id": 31, "type": "timeseries", "title": "쿼리 시간 — DB 관점 (pg_stat_statements)",
       "description": "pg_stat_statements 기반 DB측 실행시간. 확장 활성화 필요.",
-      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 38 },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 45 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "ms", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -257,7 +312,7 @@
     },
     {
       "id": 12, "type": "timeseries", "title": "트랜잭션 / 초",
-      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 38 },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 45 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "ops", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -267,11 +322,11 @@
       ]
     },
 
-    { "type": "row", "id": 103, "title": "💻 리소스 (CPU / 메모리)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 45 } },
+    { "type": "row", "id": 103, "title": "💻 리소스 (CPU / 메모리)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 52 } },
     {
       "id": 14, "type": "timeseries", "title": "백엔드 CPU",
       "description": "Actuator 기준. 프로세스 = 백엔드 JVM, 전체 = 백엔드 컨테이너가 보는 도커 VM 전체. 100%는 모든 코어 사용.",
-      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 46 },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 53 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -280,7 +335,7 @@
     {
       "id": 15, "type": "timeseries", "title": "도커 VM 부하 (1분 평균 ÷ 코어 수)",
       "description": "Actuator 기준. 100%를 넘으면 CPU 를 기다리는 작업이 생긴다. macOS 홈서버에선 도커 VM 값.",
-      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 46 },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 53 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "color": { "mode": "thresholds" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.7 }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -289,17 +344,17 @@
     {
       "id": 16, "type": "timeseries", "title": "백엔드 메모리 (JVM)",
       "description": "Actuator 기준 JVM 영역별 사용량. DB 컨테이너 메모리는 홈서버에 컨테이너 지표 수집기(cAdvisor)가 없어 표시하지 않는다.",
-      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 46 },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 53 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
       "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "sum by (area) (jvm_memory_used_bytes{job=\"donggree-backend\"})", "legendFormat": "{{{{area}}}}" } ]
     },
 
-    { "type": "row", "id": 104, "title": "🧠 JVM", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 53 } },
+    { "type": "row", "id": 104, "title": "🧠 JVM", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 60 } },
     {
       "id": 17, "type": "timeseries", "title": "JVM Heap (Used / Committed / Max)",
-      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 54 },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 61 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -311,17 +366,17 @@
     },
     {
       "id": 18, "type": "timeseries", "title": "GC Pause",
-      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 54 },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 61 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "s", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never", "stacking": { "mode": "none" } } }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
       "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "rate(jvm_gc_pause_seconds_sum{job=\"donggree-backend\"}[$__rate_interval])", "legendFormat": "{{action}} - {{cause}}" } ]
     },
 
-    { "type": "row", "id": 105, "title": "📜 로그", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 61 } },
+    { "type": "row", "id": 105, "title": "📜 로그", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 68 } },
     {
       "id": 19, "type": "stat", "title": "Error 로그 수 (구간)",
-      "gridPos": { "h": 9, "w": 4, "x": 0, "y": 62 },
+      "gridPos": { "h": 9, "w": 4, "x": 0, "y": 69 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 } ] } }, "overrides": [] },
       "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
@@ -329,17 +384,17 @@
     },
     {
       "id": 20, "type": "logs", "title": "최근 로그 (backend / db)",
-      "gridPos": { "h": 9, "w": 20, "x": 4, "y": 62 },
+      "gridPos": { "h": 9, "w": 20, "x": 4, "y": 69 },
       "datasource": { "type": "loki", "uid": "loki" },
       "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true, "prettifyLogMessage": true, "dedupStrategy": "exact" },
       "targets": [ { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "expr": "{container=~\"donggree-backend|donggree-db\"}" } ]
     },
 
-    { "type": "row", "id": 106, "title": "🐢 느린 쿼리 (튜닝)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 71 } },
+    { "type": "row", "id": 106, "title": "🐢 느린 쿼리 (튜닝)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 78 } },
     {
       "id": 40, "type": "table", "title": "가장 느린 쿼리 Top 10 (평균 실행시간)",
       "description": "pg_stat_statements 기반. 확장 활성화 필요. 확장 생성·queries.yaml 반영 후 postgres-exporter 재시작.",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 72 },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 79 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": { "custom": { "align": "auto", "cellOptions": { "type": "auto" } } },
@@ -373,7 +428,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 82
+        "y": 89
       },
       "panels": []
     },
@@ -390,7 +445,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 83
+        "y": 90
       },
       "fieldConfig": {
         "defaults": {
@@ -439,7 +494,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 83
+        "y": 90
       },
       "fieldConfig": {
         "defaults": {
@@ -488,7 +543,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 83
+        "y": 90
       },
       "fieldConfig": {
         "defaults": {
@@ -533,7 +588,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 91
+        "y": 98
       }
     },
     {
@@ -545,7 +600,7 @@
         "h": 12,
         "w": 16,
         "x": 0,
-        "y": 92
+        "y": 99
       },
       "datasource": {
         "type": "loki",
@@ -579,7 +634,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 104
+        "y": 111
       },
       "datasource": {
         "type": "loki",
@@ -613,7 +668,7 @@
         "h": 12,
         "w": 8,
         "x": 16,
-        "y": 92
+        "y": 99
       },
       "datasource": {
         "type": "loki",
@@ -643,7 +698,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 116
+        "y": 123
       }
     },
     {
@@ -659,7 +714,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 117
+        "y": 124
       },
       "fieldConfig": {
         "defaults": {
@@ -699,7 +754,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 117
+        "y": 124
       },
       "fieldConfig": {
         "defaults": {
@@ -739,7 +794,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 125
+        "y": 132
       },
       "fieldConfig": {
         "defaults": {
@@ -779,7 +834,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 125
+        "y": 132
       },
       "fieldConfig": {
         "defaults": {
@@ -819,7 +874,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 125
+        "y": 132
       },
       "fieldConfig": {
         "defaults": {
@@ -855,7 +910,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 133
+        "y": 140
       },
       "datasource": {
         "type": "loki",
@@ -890,7 +945,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 143
+        "y": 150
       }
     },
     {
@@ -906,7 +961,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 144
+        "y": 151
       },
       "fieldConfig": {
         "defaults": {
@@ -946,7 +1001,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 144
+        "y": 151
       },
       "fieldConfig": {
         "defaults": {
@@ -982,7 +1037,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 152
+        "y": 159
       },
       "datasource": {
         "type": "loki",
@@ -1017,7 +1072,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 162
+        "y": 169
       }
     },
     {
@@ -1033,7 +1088,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 163
+        "y": 170
       },
       "fieldConfig": {
         "defaults": {
@@ -1073,7 +1128,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 163
+        "y": 170
       },
       "fieldConfig": {
         "defaults": {
@@ -1109,7 +1164,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 171
+        "y": 178
       },
       "datasource": {
         "type": "loki",
@@ -1135,7 +1190,7 @@
     {
       "id": 82, "type": "alertlist", "title": "경보 규칙 상태 (전체)",
       "description": "Donggree 폴더의 Grafana 경보 규칙 전체와 현재 상태. 규칙 원본은 레포 monitoring/alerting/rules.yml.",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 171 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 178 },
       "options": { "viewMode": "list", "groupMode": "default", "groupBy": [], "maxItems": 30, "sortOrder": 1, "dashboardAlerts": false, "alertName": "", "alertInstanceLabelFilter": "{service=\"donggree\",severity!=\"none\"}", "datasource": "grafana", "stateFilter": { "firing": true, "pending": true, "recovering": true, "noData": true, "normal": true, "error": true }, "folder": null, "showInactiveAlerts": true, "showInstances": false }
     }
   ]

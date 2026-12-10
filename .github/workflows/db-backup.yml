@@ -1,7 +1,8 @@
 name: Weekly DB backup
 
 # 매주 월요일 04:00(KST) 운영 DB를 덤프해 최신본 1개만 보관한다(scripts/backup-db.sh).
-# 예약 실행은 기본 브랜치(main) 기준이며, 홈서버의 main 코드 사본에 있는 스크립트를 쓴다.
+# 예약 실행은 기본 브랜치(dev)의 이 파일로 돌고, 스크립트는 홈서버의 main 코드 사본에 있는 것을 쓴다
+# (스크립트가 아직 배포되지 않았으면 실패한다). 실패하면 디스코드 운영 채널로 알린다.
 on:
   schedule:
     - cron: "0 19 * * 0"
@@ -23,3 +24,13 @@ jobs:
     steps:
       - name: Dump database
         run: bash "$REPO_DIR/scripts/backup-db.sh" weekly
+
+      - name: Notify backup failure
+        if: failure()
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$WEBHOOK" ] || { echo "DISCORD_OPS_WEBHOOK_URL 미설정 — 알림 생략"; exit 0; }
+          msg="⚠️ **동그리 운영 DB 주간 백업 실패**\n이전 백업 파일은 그대로 남아 있어요. 로그 확인 후 Actions에서 수동 실행하세요: $RUN_URL"
+          curl -fsS -H "Content-Type: application/json" -d "{\"content\": \"$msg\"}" "$WEBHOOK" > /dev/null
