@@ -68,4 +68,7 @@ jobs:
         with:
           fail-on-severity: high
           retry-on-snapshot-warnings: true
+          # 예외(2026-12-10 확인): Spring Framework 6.2 계열에 공개 패치가 없는 critical 2건.
+          # 취약 기능(XsltView, SSE 프래그먼트 렌더링)을 동그리가 쓰지 않는다. Spring Boot 4(Spring 7.0.9+) 이전 시 제거.
+          allow-ghsas: GHSA-pc63-qcmh-9cmg, GHSA-j9f9-w8pj-32f8
           comment-summary-in-pr: on-failure
