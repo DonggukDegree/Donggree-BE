@@ -68,3 +68,14 @@ jobs:
           done
           echo "Backend healthcheck failed"
           exit 1
+
+      # 배포 실패를 디스코드 운영 채널로 알린다. 웹훅 시크릿이 없으면 건너뛴다(GitHub 실패 메일은 그대로).
+      - name: Notify deploy failure
+        if: failure()
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$WEBHOOK" ] || { echo "DISCORD_OPS_WEBHOOK_URL 미설정 — 알림 생략"; exit 0; }
+          msg="🚨 **동그리 BE 배포 실패** \`${GITHUB_SHA:0:7}\`\n마이그레이션 전 백업·헬스 체크 중 어디서 멈췄는지 로그를 확인하세요: $RUN_URL"
+          curl -fsS -H "Content-Type: application/json" -d "{\"content\": \"$msg\"}" "$WEBHOOK" > /dev/null
