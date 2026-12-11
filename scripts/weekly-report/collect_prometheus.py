@@ -4,6 +4,10 @@
     docker run --rm --network container:prometheus -v "$PWD:/w" -w /w python:3.12-alpine \
       python scripts/weekly-report/collect_prometheus.py out/ops.json
 
+로컬(노트북)에서는 /grafana 터널을 열고 Grafana Viewer 토큰으로 같은 조회를 할 수 있다.
+    PROM_URL=http://localhost:13000/api/datasources/proxy/uid/prometheus \
+    PROM_TOKEN_FILE=~/.config/donggree/grafana-token python3 scripts/weekly-report/collect_prometheus.py out/ops.json
+
 표준 라이브러리만 쓴다. 조회 하나가 실패해도 나머지는 계속 모으고, 실패한 항목은 errors 에 남긴다.
 """
 
@@ -122,7 +126,13 @@ VECTORS = {
 
 def query(expr):
     url = f"{PROM}/api/v1/query?" + urllib.parse.urlencode({"query": expr})
-    with urllib.request.urlopen(url, timeout=60) as res:
+    req = urllib.request.Request(url)
+    # 로컬에서 Grafana 프록시로 조회할 때만 쓴다(PROM_URL=.../api/datasources/proxy/uid/prometheus, Viewer 토큰 파일).
+    token_file = os.environ.get("PROM_TOKEN_FILE")
+    if token_file:
+        with open(os.path.expanduser(token_file), encoding="utf-8") as f:
+            req.add_header("Authorization", f"Bearer {f.read().strip()}")
+    with urllib.request.urlopen(req, timeout=60) as res:
         body = json.load(res)
     if body.get("status") != "success":
         raise RuntimeError(body.get("error", "unknown error"))
