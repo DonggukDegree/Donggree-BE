@@ -1,12 +1,17 @@
 package com.donggree.transcript.internal.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
+import com.donggree.transcript.CourseRecordView;
+import com.donggree.transcript.internal.domain.enums.Grade;
+import com.donggree.transcript.internal.domain.transcript.CourseRecord;
 import com.donggree.transcript.internal.domain.transcript.Transcript;
 import com.donggree.transcript.internal.domain.transcript.TranscriptRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -92,5 +97,26 @@ class TranscriptLookupServiceImplTest {
 
         assertThat(view.dualMajorDeclared()).isFalse();
         assertThat(view.unresolvedAdditionalMajor()).isTrue();
+    }
+
+    @Test
+    void 수강_이력의_성적_원시값과_이수_여부를_함께_전달한다() {
+        Transcript transcript = givenTranscript("{}");
+        CourseRecord passed = givenCourseRecord(Grade.A_PLUS);
+        CourseRecord failed = givenCourseRecord(Grade.F);
+        given(transcript.getCourseRecords()).willReturn(List.of(passed, failed));
+
+        var view = service.findByMemberId(1L).orElseThrow();
+
+        assertThat(view.courseRecords())
+                .extracting(CourseRecordView::grade, CourseRecordView::passed)
+                .containsExactly(tuple("A+", true), tuple("F", false));
+    }
+
+    private CourseRecord givenCourseRecord(Grade grade) {
+        CourseRecord record = mock(CourseRecord.class);
+        given(record.getGrade()).willReturn(grade);
+        given(record.getCredits()).willReturn(3);
+        return record;
     }
 }

@@ -96,7 +96,8 @@ public class TranscriptViewMapper {
                 cr.getCourseName(),
                 cr.getCredits(),
                 passed,
-                cr.isRetake());
+                cr.isRetake(),
+                cr.getGrade().getValue());
     }
     /** 미저장 성적표에는 회원·성적표 ID를 부여하지 않는다. */
     public TranscriptView toPreview(TranscriptCreateData data, List<ParsedCourse> courses) {
@@ -112,7 +113,8 @@ public class TranscriptViewMapper {
                             course.courseName(),
                             course.credits(),
                             isPassed(grade),
-                            course.retake());
+                            course.retake(),
+                            grade.getValue());
                 })
                 .toList();
         return new TranscriptView(

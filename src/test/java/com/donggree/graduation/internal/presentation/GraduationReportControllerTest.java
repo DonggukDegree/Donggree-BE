@@ -220,22 +220,28 @@ class GraduationReportControllerTest extends RestDocsSupport {
         Long memberId = 1L;
         authenticate(memberId);
 
-        List<CourseItem> 동국인성Items =
-                List.of(new CourseItem("불교와인간", 2, "SATISFIED", null), new CourseItem("자아와명상1", 2, "OPTIONAL", null));
-        List<CourseItem> 자기계발Items = List.of(new CourseItem("진로탐색과비전", 1, "OPTIONAL", null));
+        List<CourseItem> 동국인성Items = List.of(
+                new CourseItem("불교와인간", 2, "SATISFIED", null, "A+", null),
+                new CourseItem("자아와명상1", 2, "OPTIONAL", null, "B0", null));
+        List<CourseItem> 자기계발Items = List.of(
+                new CourseItem("진로탐색과비전", 1, "OPTIONAL", null, "P", null),
+                new CourseItem("실험", 2, "OPTIONAL", List.of("물리실험", "화학실험"), null, List.of("A0", "B+")));
 
         // 여러 영역을 합산해 판정하는 규칙(ex. 21세기시민·지역연구·미래위험사회와안전 중 2학점)은
         // 목표학점을 어느 한 영역에 귀속시킬 수 없으므로 섹션 targetCredits는 0이고,
         // 요건 자체는 unsatisfiedReasons에 규칙명으로 노출된다.
-        List<CourseItem> 지역연구Items = List.of(new CourseItem("동남아지역연구", 1, "OPTIONAL", null));
+        List<CourseItem> 지역연구Items = List.of(new CourseItem("동남아지역연구", 1, "OPTIONAL", null, "A0", null));
 
         List<AreaSection> areaSections = List.of(
                 new AreaSection("동국인성", 4, 0, true, 동국인성Items),
-                new AreaSection("자기계발", 1, 0, true, 자기계발Items),
+                new AreaSection("자기계발", 3, 0, true, 자기계발Items),
                 new AreaSection("지역연구", 1, 0, false, 지역연구Items));
 
         AreaDetailReadModel response = new AreaDetailReadModel(
-                areaSections, List.of("21세기시민·지역연구·미래위험사회와안전 중 2학점 이상 이수해야 합니다."), new CreditStatus(17, 17, 0));
+                areaSections,
+                List.of("21세기시민·지역연구·미래위험사회와안전 중 2학점 이상 이수해야 합니다."),
+                new CreditStatus(17, 17, 0),
+                new BigDecimal("3.81"));
 
         given(graduationQueryService.getAreaDetail(memberId, CourseType.COMMON_GENERAL))
                 .willReturn(response);
@@ -261,13 +267,22 @@ class GraduationReportControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.areaDetails[].items[].title")
                                         .description("과목명 또는 소분류 별명"),
                                 fieldWithPath("result.areaDetails[].items[].credit")
-                                        .description("이수 학점 (미이수 필수과목은 0)"),
+                                        .description("이수 학점 (미이수 필수과목 placeholder는 0, F·NP 수강 기록은 수강 학점이며 "
+                                                + "영역·이수구분 이수 학점 합계에는 미포함)"),
                                 fieldWithPath("result.areaDetails[].items[].status")
                                         .description("SATISFIED(필수 이수) | UNSATISFIED(필수 미이수) | OPTIONAL(선택 이수)"),
                                 fieldWithPath("result.areaDetails[].items[].detail")
                                         .type(JsonFieldType.ARRAY)
                                         .optional()
                                         .description("소분류 별명인 경우 실제 수강 과목명 목록, 단일 과목이면 null"),
+                                fieldWithPath("result.areaDetails[].items[].grade")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("단일 과목 성적 (A+, A0, ... F, P, NP). 소분류 묶음·미이수 필수과목은 null"),
+                                fieldWithPath("result.areaDetails[].items[].detailGrades")
+                                        .type(JsonFieldType.ARRAY)
+                                        .optional()
+                                        .description("detail과 같은 순서의 과목별 성적, detail이 null이면 null"),
                                 fieldWithPath("result.unsatisfiedReasons")
                                         .description("해당 courseType에서 미충족된 졸업 규칙 사유 목록"),
                                 fieldWithPath("result.creditStatus.earnedCredits")
@@ -275,7 +290,12 @@ class GraduationReportControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.creditStatus.targetCredits")
                                         .description("해당 courseType 최소 목표 학점"),
                                 fieldWithPath("result.creditStatus.remainingCredits")
-                                        .description("해당 courseType 잔여 학점"))));
+                                        .description("해당 courseType 잔여 학점"),
+                                fieldWithPath("result.gpa")
+                                        .type(JsonFieldType.NUMBER)
+                                        .optional()
+                                        .description("해당 courseType 평점 평균 (P·NP 제외, F 포함, 소수 둘째 자리). "
+                                                + "계산할 학점이 없으면 null"))));
     }
 
     @Test

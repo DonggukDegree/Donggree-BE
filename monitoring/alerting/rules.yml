@@ -186,6 +186,69 @@ groups:
             다음 실행에서 자동으로 다시 시도하므로, 반복되는지부터 봅니다.
 
   # ---------------------------------------------------------------------------
+  # SLO 오류 예산: 목표(30일) 대비 오류를 얼마나 빨리 쓰는지 본다(대시보드 "🎯 SLO" 줄과 같은 기준).
+  #   가용성 SLO 99.5% → 오류 예산 = 요청의 0.5%. 소진 속도(burn rate) 1x 면 30일에 딱 맞게 다 쓴다.
+  #   급한 장애(5분 5% 초과)는 위 DonggreeServerErrors 가 잡는다. 여기는 "조금씩 계속 실패"하는 상태다.
+  #   긴 구간(6시간·1일)과 짧은 구간(30분·2시간)을 함께 보는 이유: 긴 구간만 보면 이미 끝난 장애로 계속 울리고,
+  #   짧은 구간만 보면 잠깐 튄 오류에도 울린다. 둘 다 넘을 때만 "지금도 진행 중인 꾸준한 소진"이다.
+  #   응답 속도 SLO: 무거운 API(성적표·리포트 미리보기·사진 업로드)를 뺀 요청의 95% 가 300ms 안.
+  # ---------------------------------------------------------------------------
+  - name: donggree-slo
+    interval: 5m
+    rules:
+      # 6배 속도 = 5일이면 30일 예산을 다 쓴다. 6시간 오류율 3% 초과 + 최근 30분도 3% 초과.
+      - alert: DonggreeErrorBudgetBurn
+        expr: >-
+          sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[6h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[6h])), 1) > 0.03
+          and on()
+          sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[30m])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[30m])), 1) > 0.03
+          and on()
+          sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[6h])) >= 100
+        labels:
+          severity: warning
+        annotations:
+          summary: 오류 예산 빠르게 소진 중 (6시간 오류율 {{ $value | humanizePercentage }})
+          description: >-
+            이 속도면 5일 안에 이번 달 가용성 목표(99.5%)를 넘깁니다. 대시보드 "실패 엔드포인트 Top 10" 과
+            "업무 코드·단계·원인별 실패 요청수" 에서 같은 API·원인이 반복되는지 확인하세요.
+
+      # 3배 속도 = 10일이면 예산을 다 쓴다. 1일 오류율 1.5% 초과 + 최근 2시간도 1.5% 초과. 위 경보가 울리면 보내지 않는다.
+      - alert: DonggreeErrorBudgetSlowBurn
+        expr: >-
+          (
+            sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[1d])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[1d])), 1) > 0.015
+            and on()
+            sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[2h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[2h])), 1) > 0.015
+            and on()
+            sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[1d])) >= 200
+          )
+          unless on()
+          sum(increase(http_server_requests_seconds_count{job="donggree-backend",status=~"5..",uri!~"/actuator.*"}[6h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*"}[6h])), 1) > 0.03
+        labels:
+          severity: warning
+        annotations:
+          summary: 오류 예산 꾸준히 소진 중 (1일 오류율 {{ $value | humanizePercentage }})
+          description: >-
+            큰 장애는 아니지만 서버 오류가 하루 종일 이어지고 있습니다. 이 속도면 10일 안에 이번 달 목표를 넘깁니다.
+            "실패 엔드포인트 Top 10" 을 구간 24시간으로 보고 특정 API·외부 연동(R2·SMTP·카카오) 문제인지 확인하세요.
+
+      # 응답 속도 예산(5%)의 3배 = 일반 API 중 15% 넘게 300ms 를 넘긴 상태가 하루·최근 2시간 모두 지속.
+      - alert: DonggreeLatencyBudgetBurn
+        expr: >-
+          1 - sum(increase(http_server_requests_seconds_bucket{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*",le="0.3"}[1d])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[1d])), 1) > 0.15
+          and on()
+          1 - sum(increase(http_server_requests_seconds_bucket{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*",le="0.3"}[2h])) / clamp_min(sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[2h])), 1) > 0.15
+          and on()
+          sum(increase(http_server_requests_seconds_count{job="donggree-backend",uri!~"/actuator.*|/api/users/me/reports.*|/api/admin/reports/preview.*|/api/clubs/images.*"}[1d])) >= 200
+        labels:
+          severity: warning
+        annotations:
+          summary: 응답 속도 목표 미달 지속 (1일 300ms 초과 {{ $value | humanizePercentage }})
+          description: >-
+            일반 API 응답이 하루 내내 느립니다(목표: 95% 가 300ms 안). 대시보드 "p95 응답시간 (엔드포인트별)" 에서 느린 API 를,
+            "가장 느린 쿼리 Top 10" 과 "DB 커넥션 풀 점유율" 에서 DB 원인을 확인하세요.
+
+  # ---------------------------------------------------------------------------
   # 이메일·성적표: 기능별 품질 경보.
   # ---------------------------------------------------------------------------
   - name: donggree-features

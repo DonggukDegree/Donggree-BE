@@ -1,0 +1,67 @@
+name: uptime
+
+# 사용자 입장의 가용성 감시. GitHub 서버(외부 인터넷)에서 10분마다 실제 주소를 열어 본다.
+# 동그리 경보(Grafana)는 홈서버 안에서 백엔드만 보므로 Caddy·Cloudflare·FE 장애와 홈서버 인터넷 단절을 모른다.
+#   - 주소 3개: 홈(FE), build-info.json(FE 정적 파일), 장소 사이트맵(Caddy → 백엔드 → DB 까지 거침)
+#   - 각 주소는 20초 간격 3번까지 다시 시도해 일시적 끊김은 무시한다.
+#   - 상태가 바뀔 때만 디스코드로 보낸다(정상→장애, 장애→복구). 실행 기록(성공·실패)이 곧 주간 외부 가용성이다.
+# 예약 실행은 GitHub 사정으로 수 분~수십 분 늦을 수 있어 "분 단위 감시"가 아니라 "장애를 놓치지 않는 안전망"이다.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: uptime-donggree
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public endpoints
+        id: check
+        continue-on-error: true
+        run: |
+          failed=""
+          for url in "https://donggree.site/" "https://donggree.site/build-info.json" "https://donggree.site/api/sitemap/places.xml"; do
+            ok=""
+            for attempt in 1 2 3; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$url" || echo 000)
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              echo "$url → $code (시도 $attempt)"
+              [ "$attempt" -lt 3 ] && sleep 20
+            done
+            [ -n "$ok" ] || failed="$failed $url($code)"
+          done
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          [ -z "$failed" ] || { echo "::error::응답 실패:$failed"; exit 1; }
+
+      - name: Notify on state change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK_URL }}
+          OUTCOME: ${{ steps.check.outcome }}
+          FAILED: ${{ steps.check.outputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          prev=$(gh run list -R "$GITHUB_REPOSITORY" --workflow uptime.yml --status completed --limit 1 --json conclusion --jq '.[0].conclusion // "success"')
+          echo "이전: $prev, 이번: $OUTCOME"
+          if [ "$OUTCOME" = "failure" ] && [ "$prev" != "failure" ]; then
+            msg="🔴 **동그리 외부 접속 실패** — 사용자가 사이트·API를 열지 못하고 있어요.\n실패:$FAILED\n홈서버 전원·인터넷, Caddy, Cloudflare 순으로 확인하세요. $RUN_URL"
+          elif [ "$OUTCOME" = "success" ] && [ "$prev" = "failure" ]; then
+            msg="🟢 **동그리 외부 접속 복구** — 사이트·API 정상 응답. $RUN_URL"
+          else
+            exit 0
+          fi
+          [ -n "$WEBHOOK" ] || { echo "DISCORD_OPS_WEBHOOK_URL 미설정 — 알림 생략"; exit 0; }
+          curl -fsS -H "Content-Type: application/json" -d "{\"content\": \"$msg\"}" "$WEBHOOK" > /dev/null
+
+      - name: Mark run as failed
+        if: steps.check.outcome == 'failure'
+        run: exit 1

@@ -27,7 +27,7 @@ public record BannerContent(
         LocalDateTime endsAt,
         boolean active) {
 
-    public static final int TITLE_MAX_LENGTH = 30;
+    public static final int TITLE_MAX_LENGTH = 40;
     public static final int EYEBROW_MAX_LENGTH = 12;
     public static final int DESCRIPTION_MAX_LENGTH = 60;
     public static final int BACKGROUND_MAX_LENGTH = 200;

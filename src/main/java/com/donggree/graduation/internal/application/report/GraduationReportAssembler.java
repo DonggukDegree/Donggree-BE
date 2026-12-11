@@ -8,7 +8,10 @@ import com.donggree.graduation.internal.application.readmodel.GraduationReportRe
 import com.donggree.graduation.internal.domain.RuleResult;
 import com.donggree.graduation.internal.domain.evaluation.CourseClassification;
 import com.donggree.graduation.internal.domain.evaluation.EvaluationContext;
+import com.donggree.graduation.internal.domain.evaluation.EvaluationCourse;
+import com.donggree.transcript.TranscriptGpa;
 import com.donggree.transcript.TranscriptView;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -79,7 +82,11 @@ public class GraduationReportAssembler {
 
         AreaDetailReadModel.CreditStatus creditStatus = creditTargets.buildTypeCredits(courseType, areaRules, context);
 
-        return new AreaDetailReadModel(areaDetails, unsatisfiedReasons, creditStatus);
+        // 탭 평점은 표시 과목뿐 아니라 같은 이수구분의 F도 포함한다. (성적표 전체·전공 평점과 같은 기준)
+        BigDecimal gpa = TranscriptGpa.calculate(
+                context.getGradedCoursesByType(courseType), EvaluationCourse::credits, EvaluationCourse::grade);
+
+        return new AreaDetailReadModel(areaDetails, unsatisfiedReasons, creditStatus, gpa);
     }
 
     public List<String> requiredCourseCodes(List<GraduationRuleView> rules) {

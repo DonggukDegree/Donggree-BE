@@ -1,6 +1,7 @@
 package com.donggree.graduation.internal.application.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.donggree.curriculum.CourseClassificationView;
 import com.donggree.curriculum.CourseType;
@@ -150,6 +151,135 @@ class GraduationAreaDisplayTest {
         assertThat(before.satisfied()).isTrue();
     }
 
+    @Test
+    void 단일_과목과_소분류_과목의_성적을_표시하고_탭_평점은_F를_포함해_계산한다() {
+        var transcript = transcript(List.of(
+                graded("GEN0001", 3, "A+", true),
+                graded("GEN0002", 1, "B0", true),
+                graded("GEN0003", 2, "C+", true),
+                graded("GEN0004", 3, "F", false),
+                graded("GEN0005", 1, "P", true),
+                graded("OTH0001", 3, "D0", true)));
+        var classifications = Map.of(
+                "GEN0001", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0002", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", "실험", null),
+                "GEN0003", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", "실험", null),
+                "GEN0004", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0005", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "OTH0001", new CourseClassificationView(CourseType.LIBERAL_ARTS, "일반", null, null));
+
+        var detail = detail(CourseType.COMMON_GENERAL, transcript, classifications, List.of(), Map.of());
+
+        assertThat(detail.areaDetails()).singleElement().satisfies(section -> assertThat(section.items())
+                .extracting(
+                        AreaDetailReadModel.CourseItem::title,
+                        AreaDetailReadModel.CourseItem::grade,
+                        AreaDetailReadModel.CourseItem::detailGrades)
+                .containsExactly(
+                        tuple("실험", null, List.of("B0", "C+")),
+                        tuple("GEN0001 과목", "A+", null),
+                        tuple("GEN0005 과목", "P", null),
+                        tuple("GEN0004 과목", "F", null)));
+        // (A+ 4.5×3 + B0 3.0×1 + C+ 2.5×2 + F 0×3) / 9 = 2.39, P·다른 이수구분 제외
+        assertThat(detail.gpa()).isEqualByComparingTo("2.39");
+    }
+
+    @Test
+    void 미이수_과목은_수강_학점과_성적을_보이되_이수_학점과_충족_판정에서는_뺀다() {
+        var transcript = transcript(List.of(
+                graded("GEN0001", 3, "A0", true),
+                graded("GEN0002", 2, "F", false),
+                graded("GEN0003", 3, "F", false),
+                new CourseRecordView("2023-1", "GEN0004", "공교", "소통", "GEN0004 과목", 1, false, false, "NP")));
+        var classifications = Map.of(
+                "GEN0001", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0002", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0003", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0004", new CourseClassificationView(CourseType.COMMON_GENERAL, "소통", null, null));
+        var required = new GraduationRuleView(
+                1L, "REQUIRED_COURSE", CourseType.COMMON_GENERAL, "GEN0003 과목은 필수", "{\"courseCodes\":[\"GEN0003\"]}");
+        var context = EvaluationTestInputs.report(transcript, classifications);
+        var allClassifications = new HashMap<>(EvaluationInputMapper.classifications(classifications));
+        var detail = assembler.assembleAreaDetail(
+                CourseType.COMMON_GENERAL,
+                List.of(required),
+                List.of(required),
+                Map.of(1L, new RuleResult(required.ruleName(), false)),
+                context,
+                allClassifications,
+                List.of("GEN0003"));
+
+        assertThat(detail.areaDetails())
+                .extracting(AreaDetailReadModel.AreaSection::areaName)
+                .containsExactly("기초", "소통");
+        var basic = detail.areaDetails().get(0);
+        assertThat(basic.earnedCredits()).isEqualTo(3);
+        assertThat(basic.satisfied()).isFalse();
+        assertThat(basic.items())
+                .extracting(
+                        AreaDetailReadModel.CourseItem::title,
+                        AreaDetailReadModel.CourseItem::credit,
+                        AreaDetailReadModel.CourseItem::status,
+                        AreaDetailReadModel.CourseItem::grade)
+                // 필수 과목을 F로 들은 기록이 있으면 0학점 자리표시 대신 그 기록이 미충족으로 보인다.
+                .containsExactly(
+                        tuple("GEN0001 과목", 3, "OPTIONAL", "A0"),
+                        tuple("GEN0002 과목", 2, "OPTIONAL", "F"),
+                        tuple("GEN0003 과목", 3, "UNSATISFIED", "F"));
+        // 미이수 과목만 있는 영역도 기록으로 보이고 이수 학점은 0이다.
+        var communication = detail.areaDetails().get(1);
+        assertThat(communication.earnedCredits()).isZero();
+        assertThat(communication.items())
+                .extracting(AreaDetailReadModel.CourseItem::credit, AreaDetailReadModel.CourseItem::grade)
+                .containsExactly(tuple(1, "NP"));
+        assertThat(detail.creditStatus().earnedCredits()).isEqualTo(3);
+        assertThat(detail.unsatisfiedReasons()).containsExactly("GEN0003 과목은 필수");
+    }
+
+    @Test
+    void 분류_없는_필수과목을_F로_들었으면_원문_영역에_수강_기록으로_묶는다() {
+        var transcript = transcript(List.of(
+                new CourseRecordView("2024-1", "PRI0006", "학기", "수학", "공학선형대수학", 3, false, false, "F"),
+                new CourseRecordView("2023-1", "PRI0001", "학기", "수학", "미적분학", 3, true, false, "B0")));
+        var classifications = Map.of(
+                "PRI0006", new CourseClassificationView(CourseType.ACADEMIC_FOUNDATION, null, null, null),
+                "PRI0001", new CourseClassificationView(CourseType.ACADEMIC_FOUNDATION, null, null, null));
+        var required = new GraduationRuleView(
+                1L,
+                "REQUIRED_COURSE",
+                CourseType.ACADEMIC_FOUNDATION,
+                "공학선형대수학은 필수",
+                "{\"courseCodes\":[\"PRI0006\"]}");
+
+        var detail = detail(
+                CourseType.ACADEMIC_FOUNDATION,
+                transcript,
+                classifications,
+                List.of(required),
+                Map.of(1L, new RuleResult(required.ruleName(), false)));
+
+        assertThat(detail.areaDetails()).singleElement().satisfies(section -> {
+            assertThat(section.areaName()).isEqualTo("수학");
+            assertThat(section.earnedCredits()).isEqualTo(3);
+            assertThat(section.satisfied()).isFalse();
+            assertThat(section.items())
+                    .extracting(AreaDetailReadModel.CourseItem::title, AreaDetailReadModel.CourseItem::status)
+                    .containsExactly(tuple("미적분학", "OPTIONAL"), tuple("공학선형대수학", "UNSATISFIED"));
+        });
+    }
+
+    @Test
+    void 평가_가능한_성적이_없으면_탭_평점은_null이다() {
+        var transcript = transcript(List.of(graded("GEN0001", 1, "P", true), course("GEN0002", "공교", "기초")));
+        var classifications = Map.of(
+                "GEN0001", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null),
+                "GEN0002", new CourseClassificationView(CourseType.COMMON_GENERAL, "기초", null, null));
+
+        var detail = detail(CourseType.COMMON_GENERAL, transcript, classifications, List.of(), Map.of());
+
+        assertThat(detail.gpa()).isNull();
+    }
+
     private AreaDetailReadModel detail(
             CourseType type,
             TranscriptView transcript,
@@ -158,14 +288,20 @@ class GraduationAreaDisplayTest {
             Map<Long, RuleResult> results) {
         var context = EvaluationTestInputs.report(transcript, classifications);
         var allClassifications = new HashMap<>(EvaluationInputMapper.classifications(classifications));
-        // 실제 조회 서비스와 동일한 복수전공 수강별 분류 보충 경로
-        context.getPassedCoursesByType(type)
+        // 실제 조회 서비스와 동일한 복수전공 수강별 분류 보충 경로 (미이수 수강 기록 포함)
+        context.getGradedCoursesByType(type)
                 .forEach(record -> allClassifications.put(record.courseCode(), context.getClassification(record)));
-        return assembler.assembleAreaDetail(type, rules, rules, results, context, allClassifications, List.of());
+        // 실제 조회 서비스처럼 학생에게 적용되는 필수 학수번호를 충족·미충족 표시 기준으로 넘긴다.
+        var requiredCodes = assembler.applicableRequiredCourseCodes(rules, transcript.englishLevel(), type);
+        return assembler.assembleAreaDetail(type, rules, rules, results, context, allClassifications, requiredCodes);
     }
 
     private CourseRecordView course(String code, String category, String area) {
         return new CourseRecordView("2023-1", code, category, area, code + " 과목", 3, true, false);
+    }
+
+    private CourseRecordView graded(String code, int credits, String grade, boolean passed) {
+        return new CourseRecordView("2023-1", code, "공교", "기초", code + " 과목", credits, passed, false, grade);
     }
 
     private TranscriptView transcript(List<CourseRecordView> records) {

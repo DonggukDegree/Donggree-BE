@@ -158,7 +158,8 @@ public class GraduationQueryService {
 
         Map<String, CourseClassification> allCls =
                 new HashMap<>(EvaluationInputMapper.classifications(supplementalCls));
-        context.getPassedCoursesByType(courseType).stream()
+        // 미이수 과목도 영역별 상세에 수강 기록으로 보이므로 같은 이수구분의 분류를 함께 채운다.
+        context.getGradedCoursesByType(courseType).stream()
                 .filter(cr -> cr.courseCode() != null)
                 .forEach(cr -> {
                     CourseClassification cls = context.getClassification(cr);
