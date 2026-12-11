@@ -155,7 +155,8 @@ def build():
                         "url": "${DONGGREE_DISCORD_ALERT_WEBHOOK}",
                         "title": '{{ template "donggree.discord.title" . }}',
                         "message": '{{ template "donggree.discord.message" . }}',
-                        "use_discord_username": False,
+                        # 디스코드 웹훅에 설정한 이름·아이콘으로 보낸다(False면 'Grafana'로 표시).
+                        "use_discord_username": True,
                     },
                     "disableResolveMessage": False,
                 }],

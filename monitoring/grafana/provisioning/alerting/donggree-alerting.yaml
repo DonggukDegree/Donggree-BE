@@ -15,7 +15,7 @@ contactPoints:
       url: ${DONGGREE_DISCORD_ALERT_WEBHOOK}
       title: '{{ template "donggree.discord.title" . }}'
       message: '{{ template "donggree.discord.message" . }}'
-      use_discord_username: false
+      use_discord_username: true
     disableResolveMessage: false
 - orgId: 1
   name: donggree-watchdog
