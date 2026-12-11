@@ -404,3 +404,75 @@ tests:
       exp_annotations:
         summary: 경보 규칙 판정 실패
         description: 일부 경보가 판정되지 않고 있습니다. Grafana 의 Alerting → Alert rules 에서 Donggree 폴더의 오류 상태 규칙을 확인하세요.
+# SLO 오류 예산: 4% 오류가 7시간 지속 → 빠른 소진 경보만(느린 소진은 중복이라 생략).
+- interval: 5m
+  input_series:
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="500",uri="/api/places"}
+    values: 0+4x100
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="200",uri="/api/places"}
+    values: 0+96x100
+  alert_rule_test:
+  - eval_time: 7h
+    alertname: DonggreeErrorBudgetBurn
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 오류 예산 빠르게 소진 중 (6시간 오류율 4%)
+        description: 이 속도면 5일 안에 이번 달 가용성 목표(99.5%)를 넘깁니다. 대시보드 "실패 엔드포인트 Top 10" 과 "업무 코드·단계·원인별 실패 요청수" 에서 같은 API·원인이 반복되는지 확인하세요.
+  - eval_time: 7h
+    alertname: DonggreeErrorBudgetSlowBurn
+    exp_alerts: []
+  - eval_time: 7h
+    alertname: DonggreeLatencyBudgetBurn
+    exp_alerts: []
+# 2% 오류가 하루 넘게 지속 → 느린 소진 경보만. 3% 를 넘지 않으므로 빠른 소진은 조용하다.
+- interval: 5m
+  input_series:
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="500",uri="/api/places"}
+    values: 0+2x400
+  - series: http_server_requests_seconds_count{job="donggree-backend",status="200",uri="/api/places"}
+    values: 0+98x400
+  alert_rule_test:
+  - eval_time: 25h
+    alertname: DonggreeErrorBudgetBurn
+    exp_alerts: []
+  - eval_time: 25h
+    alertname: DonggreeErrorBudgetSlowBurn
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 오류 예산 꾸준히 소진 중 (1일 오류율 2%)
+        description: 큰 장애는 아니지만 서버 오류가 하루 종일 이어지고 있습니다. 이 속도면 10일 안에 이번 달 목표를 넘깁니다. "실패 엔드포인트 Top 10" 을 구간 24시간으로 보고 특정 API·외부 연동(R2·SMTP·카카오) 문제인지 확인하세요.
+# 응답 속도: 일반 API 20% 가 300ms 초과로 하루 지속 → 경보. 무거운 API 는 느려도 제외된다.
+- interval: 5m
+  input_series:
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="0.3"}
+    values: 0+80x400
+  - series: http_server_requests_seconds_count{job="donggree-backend",uri="/api/places"}
+    values: 0+100x400
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/users/me/reports",le="0.3"}
+    values: 0+0x400
+  - series: http_server_requests_seconds_count{job="donggree-backend",uri="/api/users/me/reports"}
+    values: 0+50x400
+  alert_rule_test:
+  - eval_time: 25h
+    alertname: DonggreeLatencyBudgetBurn
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 응답 속도 목표 미달 지속 (1일 300ms 초과 20%)
+        description: '일반 API 응답이 하루 내내 느립니다(목표: 95% 가 300ms 안). 대시보드 "p95 응답시간 (엔드포인트별)" 에서 느린 API 를, "가장 느린 쿼리 Top 10" 과 "DB 커넥션 풀 점유율" 에서 DB 원인을 확인하세요.'
+# 응답 속도: 일반 API 10% 만 300ms 초과 → 예산 안이라 조용하다.
+- interval: 5m
+  input_series:
+  - series: http_server_requests_seconds_bucket{job="donggree-backend",uri="/api/places",le="0.3"}
+    values: 0+90x400
+  - series: http_server_requests_seconds_count{job="donggree-backend",uri="/api/places"}
+    values: 0+100x400
+  alert_rule_test:
+  - eval_time: 25h
+    alertname: DonggreeLatencyBudgetBurn
+    exp_alerts: []

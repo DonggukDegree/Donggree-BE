@@ -22,7 +22,8 @@ services:
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=15d'
+      # 30일 SLO(오류 예산)를 계산하려면 최소 30일치가 필요하다. 용량 상한(아래)이 먼저 차면 그쪽이 우선한다.
+      - '--storage.tsdb.retention.time=30d'
       # 도커 디스크가 차면 배포까지 실패하므로 기간과 별개로 용량 상한을 둔다.
       - '--storage.tsdb.retention.size=5GB'
     ports:
