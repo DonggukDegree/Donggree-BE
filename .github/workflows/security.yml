@@ -43,7 +43,8 @@ jobs:
           category: "/language:${{ matrix.language }}"
 
   dependency-submission:
-    # 해결된 Gradle 런타임·빌드 의존성 전체를 GitHub 의존성 그래프에 올린다.
+    # 운영 jar에 들어가는 Gradle 런타임 의존성을 GitHub 의존성 그래프에 올린다(Dependabot 경보·PR 의존성 검사 기준).
+    # 빌드 도구(플러그인)·테스트 전용 의존성은 운영에 배포되지 않아 제외한다.
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -54,6 +55,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/dependency-submission@v4
+        with:
+          dependency-graph-include-configurations: ^runtimeClasspath$
 
   dependency-review:
     # PR에서 새로 들어오는 의존성만 본다. high 이상 취약점이 있으면 실패.
