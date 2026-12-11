@@ -22,6 +22,8 @@ repositories {
 
 ext {
 	set('springModulithVersion', "1.4.10")
+	// Boot 3.5.16 기본 Tomcat 10.1.55 취약점(GHSA-gcx9-497g-6cp6 등 critical 5·high 1) 패치. Boot가 10.1.58 이상을 기본으로 쓰면 제거.
+	set('tomcat.version', "10.1.63")
 }
 
 configurations {
