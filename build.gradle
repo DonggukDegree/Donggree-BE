@@ -26,6 +26,8 @@ ext {
 	set('tomcat.version', "10.1.63")
 	// Boot 3.5.16 기본 Jackson 2.21.4 취약점(GHSA-7hhh-6rmp-j9qf·GHSA-p6pp-m3f8-5c89, high) 패치. Boot가 2.21.7 이상을 기본으로 쓰면 제거.
 	set('jackson-bom.version', "2.21.9")
+	// Boot 3.5.16 기본 PostgreSQL 드라이버 42.7.11 취약점(GHSA-j92g-9f8w-j867, high) 패치. Boot가 42.7.12 이상을 기본으로 쓰면 제거.
+	set('postgresql.version', "42.7.15")
 }
 
 configurations {
