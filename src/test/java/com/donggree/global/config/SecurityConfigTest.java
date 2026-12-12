@@ -302,6 +302,9 @@ class SecurityConfigTest {
     private com.donggree.place.internal.application.PlaceCommandService placeCommandService;
 
     @MockitoBean
+    private com.donggree.place.internal.application.PlaceBookmarkService placeBookmarkService;
+
+    @MockitoBean
     private com.donggree.place.internal.application.PlaceReportCommandService placeReportCommandService;
 
     @MockitoBean
@@ -546,12 +549,23 @@ class SecurityConfigTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isUnauthorized());
+        // 상세 패턴(/api/places/*)이 내 북마크 목록을 열지 않고, 북마크 저장·해제도 로그인이 필요하다.
+        mockMvc.perform(get("/api/places/bookmarks")).andExpect(status().isUnauthorized());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/places/1/bookmark"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                        "/api/places/1/bookmark"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(placeBookmarkService);
         org.mockito.Mockito.verify(placeQueryService, org.mockito.Mockito.never())
                 .findDuplicates(
                         any(), org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble());
         verifyNoInteractions(placeCommandService);
 
         mockMvc.perform(get("/api/places").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/places/bookmarks").header("Authorization", bearer("STUDENT")))
                 .andExpect(status().isOk());
     }
 
