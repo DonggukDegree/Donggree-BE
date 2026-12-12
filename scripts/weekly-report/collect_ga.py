@@ -35,6 +35,13 @@ KEY_EVENTS = [
 ]
 
 
+# 실사용자 웹 성능(FE utils/analytics/webVitals.ts). 값(metric_value)은 반올림한 ms(CLS는 1000배)라
+# 값별 건수로 분포를 받아 리포트에서 p75 를 계산한다. vital_page·metric_value 는 GA 맞춤 측정기준,
+# lcp_* 는 맞춤 측정항목(ms)으로 등록돼 있어야 한다. 미등록이면 이 보고서만 실패로 남는다.
+VITAL_EVENTS = ["web_vital_lcp", "web_vital_inp", "web_vital_cls", "web_vital_fcp", "web_vital_ttfb"]
+LCP_PHASES = ["lcp_ttfb", "lcp_load_delay", "lcp_load_time", "lcp_render_delay"]
+
+
 def rows(resp):
     dims = [h["name"] for h in resp.get("dimensionHeaders", [])]
     mets = [h["name"] for h in resp.get("metricHeaders", [])]
@@ -96,6 +103,25 @@ REPORTS = {
         "dimensions": [{"name": "eventName"}, {"name": "deviceCategory"}],
         "metrics": [{"name": "eventCount"}, {"name": "totalUsers"}],
         "dimensionFilter": {"filter": {"fieldName": "eventName", "inListFilter": {"values": KEY_EVENTS}}},
+        "limit": 500,
+    },
+    "web_vitals": {
+        "dateRanges": [THIS_WEEK],
+        "dimensions": [
+            {"name": "eventName"},
+            {"name": "deviceCategory"},
+            {"name": "customEvent:vital_page"},
+            {"name": "customEvent:metric_value"},
+        ],
+        "metrics": [{"name": "eventCount"}],
+        "dimensionFilter": {"filter": {"fieldName": "eventName", "inListFilter": {"values": VITAL_EVENTS}}},
+        "limit": 10000,
+    },
+    "lcp_phases": {
+        "dateRanges": [THIS_WEEK],
+        "dimensions": [{"name": "deviceCategory"}, {"name": "customEvent:vital_page"}],
+        "metrics": [{"name": "eventCount"}] + [{"name": f"customEvent:{n}"} for n in LCP_PHASES],
+        "dimensionFilter": {"filter": {"fieldName": "eventName", "stringFilter": {"value": "web_vital_lcp"}}},
         "limit": 500,
     },
 }

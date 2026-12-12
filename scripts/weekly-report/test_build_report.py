@@ -99,8 +99,64 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(report["missing"], ["ops", "github"])
         self.assertEqual(by_key(report)["availability"]["status"], br.NA)
         payload = br.discord_payload(report, "https://example.invalid/run")
-        self.assertEqual(len(payload["embeds"]), 3)
+        self.assertEqual(len(payload["embeds"]), 4)
+        self.assertEqual(by_key(report)["web_vitals"]["status"], br.NA)
         self.assertIn("수집 실패", payload["content"])
+
+    def test_web_vitals_p75(self):
+        def vital(event, device, page, value, count):
+            return {"eventName": event, "deviceCategory": device, "customEvent:vital_page": page,
+                    "customEvent:metric_value": str(value), "eventCount": count}
+
+        ga = json.loads(json.dumps(GA))
+        ga["reports"]["web_vitals"] = [
+            # 모바일 LCP 40건: 2000ms 20건, 3000ms 10건, 5000ms 10건 → p75 3000ms(지켜보기), 좋음 50%
+            vital("web_vital_lcp", "mobile", "/", 2000, 20),
+            vital("web_vital_lcp", "mobile", "/clubs", 3000, 10),
+            vital("web_vital_lcp", "mobile", "/clubs", 5000, 10),
+            vital("web_vital_lcp", "desktop", "/", 1200, 5),
+            # 모바일 CLS 25건 p75 0.59(손볼 것)
+            vital("web_vital_cls", "tablet", "/clubs", 0, 5),
+            vital("web_vital_cls", "mobile", "/clubs", 590, 20),
+            # 모바일 INP 5건은 표본 부족으로 판정하지 않음
+            vital("web_vital_inp", "mobile", "/", 80, 5),
+            {"eventName": "web_vital_inp", "deviceCategory": "mobile", "customEvent:vital_page": "/",
+             "customEvent:metric_value": "(not set)", "eventCount": 3},
+            # 위조 값: 무한대는 버리고, 화면 키 형식이 아닌 화면명은 전체 합에만 넣고 화면별 목록에는 싣지 않음
+            vital("web_vital_lcp", "mobile", "/", "inf", 3),
+            vital("web_vital_lcp", "mobile", "[로그인](https://example.invalid)", 1000, 12),
+        ]
+        ga["reports"]["lcp_phases"] = [
+            {"deviceCategory": "mobile", "customEvent:vital_page": "/", "eventCount": 4,
+             "customEvent:lcp_ttfb": 1200, "customEvent:lcp_load_delay": 400,
+             "customEvent:lcp_load_time": 800, "customEvent:lcp_render_delay": 2000},
+            {"deviceCategory": "desktop", "customEvent:vital_page": "/", "eventCount": 9,
+             "customEvent:lcp_ttfb": 9000},
+        ]
+        report = self.build(ga=ga)
+        r = by_key(report)
+        self.assertEqual(r["web_vital_lcp"]["status"], br.WATCH)
+        self.assertIn("모바일 p75 3.0초 · 좋음 62% (52건)", r["web_vital_lcp"]["value"])
+        self.assertIn("PC p75 1.2초 (5건)", r["web_vital_lcp"]["value"])
+        self.assertEqual(r["web_vital_cls"]["status"], br.ACT)
+        self.assertIn("p75 0.59", r["web_vital_cls"]["value"])
+        self.assertEqual(r["web_vital_inp"]["status"], br.NA)
+        self.assertIn("표본 부족", r["web_vital_inp"]["value"])
+        self.assertIn("첫 응답 300ms · 리소스 대기 100ms · 다운로드 200ms · 그리기 지연 500ms (4건)",
+                      r["lcp_phases"]["value"])
+        self.assertEqual(report["slow_pages"][0], {"page": "/clubs", "p75": 5000, "count": 20})
+        self.assertEqual([p["page"] for p in report["slow_pages"]], ["/clubs", "/"])
+        self.assertEqual(br.discord_payload(report)["allowed_mentions"], {"parse": []})
+        self.assertIn("LCP 느린 화면", br.markdown(report))
+        self.assertIn("느린 화면: /clubs 5.0초", br.discord_payload(report)["embeds"][1]["description"])
+
+    def test_web_vitals_dimension_missing(self):
+        ga = json.loads(json.dumps(GA))
+        ga["errors"] = {"web_vitals": "HTTP 400: Field customEvent:vital_page is not a valid dimension."}
+        r = by_key(self.build(ga=ga))
+        self.assertEqual(r["web_vitals"]["status"], br.NA)
+        self.assertIn("customEvent:vital_page", r["web_vitals"]["value"])
+        self.assertEqual(r["activation"]["status"], br.ACT)  # 다른 GA 지표는 그대로
 
     def test_discord_limits(self):
         payload = br.discord_payload(self.build())

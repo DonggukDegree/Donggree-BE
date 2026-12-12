@@ -127,8 +127,8 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.GET, "/api/clubs", "/api/clubs/*", "/api/sitemap/clubs.xml")
                             .permitAll();
                     // 동글맵 열람(목록·상세·리뷰 목록)과 장소 사이트맵은 비로그인에게도 공개한다.
-                    // 상세 패턴(/api/places/*)이 중복 확인까지 열지 않도록 중복 확인을 먼저 인증 대상으로 둔다. 쓰기는 모두 인증 필요.
-                    auth.requestMatchers(HttpMethod.GET, "/api/places/duplicates")
+                    // 상세 패턴(/api/places/*)이 중복 확인·내 북마크 목록까지 열지 않도록 둘을 먼저 인증 대상으로 둔다. 쓰기는 모두 인증 필요.
+                    auth.requestMatchers(HttpMethod.GET, "/api/places/duplicates", "/api/places/bookmarks")
                             .authenticated();
                     auth.requestMatchers(
                                     HttpMethod.GET,
