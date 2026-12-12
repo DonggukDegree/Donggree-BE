@@ -10,6 +10,7 @@
 import datetime as dt
 import json
 import os
+import re
 import sys
 import urllib.request
 
@@ -274,6 +275,8 @@ VITALS = {
 }
 VITAL_MIN_SAMPLES = 20  # 이보다 적으면 판정하지 않는다
 MOBILE = ("mobile", "tablet")
+# GA 값은 측정 ID만 알면 위조할 수 있어 화면 키 형식(/clubs/:clubId 등)만 리포트에 싣는다.
+PAGE_KEY = re.compile(r"^/[a-z0-9/:-]{0,60}$")
 
 
 def p75(dist):
@@ -295,11 +298,15 @@ def vital_distributions(ga):
     for r in ((ga or {}).get("reports") or {}).get("web_vitals") or []:
         try:
             value = int(float(r.get("customEvent:metric_value")))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         device = "mobile" if r.get("deviceCategory") in MOBILE else "desktop"
         count = r.get("eventCount") or 0
-        for page in (None, r.get("customEvent:vital_page")):
+        page_key = r.get("customEvent:vital_page")
+        pages = [None]
+        if isinstance(page_key, str) and PAGE_KEY.match(page_key):
+            pages.append(page_key)
+        for page in pages:
             dist = out.setdefault((r.get("eventName"), device, page), {})
             dist[value] = dist.get(value, 0) + count
     return out
@@ -491,7 +498,7 @@ def discord_payload(r, run_url=None):
         head += "\n수집 실패: " + ", ".join(r["missing"] + list(r["collect_errors"]))
     if run_url:
         head += f"\n상세(report.md·json): {run_url}"
-    return {"content": head[:1900], "embeds": embeds}
+    return {"content": head[:1900], "embeds": embeds, "allowed_mentions": {"parse": []}}
 
 
 def post(payload, webhook):

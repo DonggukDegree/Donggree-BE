@@ -122,6 +122,9 @@ class BuildReport(unittest.TestCase):
             vital("web_vital_inp", "mobile", "/", 80, 5),
             {"eventName": "web_vital_inp", "deviceCategory": "mobile", "customEvent:vital_page": "/",
              "customEvent:metric_value": "(not set)", "eventCount": 3},
+            # 위조 값: 무한대는 버리고, 화면 키 형식이 아닌 화면명은 전체 합에만 넣고 화면별 목록에는 싣지 않음
+            vital("web_vital_lcp", "mobile", "/", "inf", 3),
+            vital("web_vital_lcp", "mobile", "[로그인](https://example.invalid)", 1000, 12),
         ]
         ga["reports"]["lcp_phases"] = [
             {"deviceCategory": "mobile", "customEvent:vital_page": "/", "eventCount": 4,
@@ -133,7 +136,7 @@ class BuildReport(unittest.TestCase):
         report = self.build(ga=ga)
         r = by_key(report)
         self.assertEqual(r["web_vital_lcp"]["status"], br.WATCH)
-        self.assertIn("모바일 p75 3.0초 · 좋음 50% (40건)", r["web_vital_lcp"]["value"])
+        self.assertIn("모바일 p75 3.0초 · 좋음 62% (52건)", r["web_vital_lcp"]["value"])
         self.assertIn("PC p75 1.2초 (5건)", r["web_vital_lcp"]["value"])
         self.assertEqual(r["web_vital_cls"]["status"], br.ACT)
         self.assertIn("p75 0.59", r["web_vital_cls"]["value"])
@@ -142,6 +145,8 @@ class BuildReport(unittest.TestCase):
         self.assertIn("첫 응답 300ms · 리소스 대기 100ms · 다운로드 200ms · 그리기 지연 500ms (4건)",
                       r["lcp_phases"]["value"])
         self.assertEqual(report["slow_pages"][0], {"page": "/clubs", "p75": 5000, "count": 20})
+        self.assertEqual([p["page"] for p in report["slow_pages"]], ["/clubs", "/"])
+        self.assertEqual(br.discord_payload(report)["allowed_mentions"], {"parse": []})
         self.assertIn("LCP 느린 화면", br.markdown(report))
         self.assertIn("느린 화면: /clubs 5.0초", br.discord_payload(report)["embeds"][1]["description"])
 
