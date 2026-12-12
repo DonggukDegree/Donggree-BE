@@ -240,6 +240,122 @@ def channel_lines(ga):
 
 
 # ---------------------------------------------------------------------------
+# 웹 성능(실사용자 코어 웹 바이탈, GA web_vital_* 이벤트)
+# ---------------------------------------------------------------------------
+# 이벤트 → (라벨, 좋음 이하, 나쁨 초과 경계, 표시 함수, 설명, 손볼 때 할 일). 경계는 구글 코어 웹 바이탈 기준.
+# 값은 ms, CLS 만 1000배 정수. 구글 판정처럼 p75(사용자 75%가 겪는 값 이하)로 본다.
+def _sec(v):
+    return f"{v / 1000:.1f}초"
+
+
+def _ms(v):
+    return f"{v:.0f}ms"
+
+
+def _cls(v):
+    return f"{v / 1000:.2f}"
+
+
+VITALS = {
+    "web_vital_lcp": ("LCP 가장 큰 요소 표시", 2500, 4000, _sec,
+                      "화면의 가장 큰 요소(대표 제목·이미지)가 보이기까지. '다 뜬 것 같은' 시점.",
+                      "글꼴 경량화·첫 화면 JS 분할·대표 이미지 즉시 로드"),
+    "web_vital_inp": ("INP 입력 반응", 200, 500, _ms,
+                      "누르거나 입력한 뒤 화면이 반응하기까지. 방문 중 가장 느린 반응 기준.",
+                      "느린 클릭 처리(긴 작업) 쪼개기"),
+    "web_vital_cls": ("CLS 화면 밀림", 100, 250, _cls,
+                      "로딩 중 요소가 갑자기 밀린 정도. 누르려던 버튼이 내려가는 경험.",
+                      "늦게 채워지는 목록·이미지·지도 자리 미리 확보"),
+    "web_vital_ttfb": ("TTFB 첫 응답", 800, 1800, _sec,
+                       "요청 후 첫 바이트가 오기까지. LCP 앞부분이자 서버·네트워크 몫.",
+                       "HTML 응답 경로(Worker·Caddy) 지연 확인"),
+    "web_vital_fcp": ("FCP 첫 내용 표시", 1800, 3000, _sec,
+                      "화면에 무언가 처음 그려지는 시점.", None),
+}
+VITAL_MIN_SAMPLES = 20  # 이보다 적으면 판정하지 않는다
+MOBILE = ("mobile", "tablet")
+
+
+def p75(dist):
+    """{값: 건수} 분포의 75번째 백분위. 비어 있으면 None."""
+    total = sum(dist.values())
+    if not total:
+        return None
+    seen = 0
+    for value in sorted(dist):
+        seen += dist[value]
+        if seen >= 0.75 * total:
+            return value
+    return None
+
+
+def vital_distributions(ga):
+    """(이벤트, 'mobile'|'desktop', 화면) → {값: 건수}. 화면 None 은 전체 합."""
+    out = {}
+    for r in ((ga or {}).get("reports") or {}).get("web_vitals") or []:
+        try:
+            value = int(float(r.get("customEvent:metric_value")))
+        except (TypeError, ValueError):
+            continue
+        device = "mobile" if r.get("deviceCategory") in MOBILE else "desktop"
+        count = r.get("eventCount") or 0
+        for page in (None, r.get("customEvent:vital_page")):
+            dist = out.setdefault((r.get("eventName"), device, page), {})
+            dist[value] = dist.get(value, 0) + count
+    return out
+
+
+def web_items(ga):
+    rep = (ga or {}).get("reports") or {}
+    if not ga or ga.get("skipped") or "web_vitals" not in rep:
+        why = (ga or {}).get("skipped") or ((ga or {}).get("errors") or {}).get("web_vitals") or "수집 안 됨"
+        return [item("web_vitals", "웹 성능 (실사용자)", NA, why[:120],
+                     "GA 맞춤 측정기준 vital_page·metric_value 등록 뒤 FE 배포 이후 방문부터 채워진다.")]
+    dists = vital_distributions(ga)
+    items = []
+    for event, (label, good, poor, fmt, meaning, action) in VITALS.items():
+        mob, pc = dists.get((event, "mobile", None), {}), dists.get((event, "desktop", None), {})
+        n_mob, n_pc = sum(mob.values()), sum(pc.values())
+        good_mob = ratio(sum(c for v, c in mob.items() if v <= good), n_mob)
+        status = grade(p75(mob), good, poor, higher_is_better=False) if n_mob >= VITAL_MIN_SAMPLES else NA
+        mob_text = f"모바일 p75 {fmt(p75(mob))} · 좋음 {pct(good_mob, 0)} ({num(n_mob)}건)" if n_mob else "모바일 —"
+        pc_text = f"PC p75 {fmt(p75(pc))} ({num(n_pc)}건)" if n_pc else "PC —"
+        if n_mob and n_mob < VITAL_MIN_SAMPLES:
+            mob_text += " 표본 부족"
+        items.append(item(event, label, status, f"{mob_text} · {pc_text}",
+                          f"{meaning} 좋음 {fmt(good)} 이하.", action))
+    phases = lcp_phase_line(rep.get("lcp_phases"))
+    if phases:
+        items.append(item("lcp_phases", "LCP 구간 (모바일 평균)", NA, phases,
+                          "LCP를 첫 응답·리소스 대기·다운로드·그리기 지연으로 나눈 값. 첫 응답이 크면 서버·네트워크, 나머지가 크면 화면 쪽 문제."))
+    return items
+
+
+def lcp_phase_line(rows_):
+    totals, n = {}, 0
+    for r in rows_ or []:
+        if r.get("deviceCategory") not in MOBILE:
+            continue
+        n += r.get("eventCount") or 0
+        for key in ("lcp_ttfb", "lcp_load_delay", "lcp_load_time", "lcp_render_delay"):
+            totals[key] = totals.get(key, 0) + (r.get(f"customEvent:{key}") or 0)
+    if not n:
+        return None
+    avg = {k: v / n for k, v in totals.items()}
+    return (f"첫 응답 {_ms(avg.get('lcp_ttfb', 0))} · 리소스 대기 {_ms(avg.get('lcp_load_delay', 0))} · "
+            f"다운로드 {_ms(avg.get('lcp_load_time', 0))} · 그리기 지연 {_ms(avg.get('lcp_render_delay', 0))} ({num(n)}건)")
+
+
+def slow_pages(ga, limit=3):
+    """모바일 LCP p75 가 느린 화면(표본 10건 이상)."""
+    pages = []
+    for (event, device, page), dist in vital_distributions(ga).items():
+        if event == "web_vital_lcp" and device == "mobile" and page and sum(dist.values()) >= 10:
+            pages.append({"page": page, "p75": p75(dist), "count": sum(dist.values())})
+    return sorted(pages, key=lambda p: p["p75"], reverse=True)[:limit]
+
+
+# ---------------------------------------------------------------------------
 # 보안·배포
 # ---------------------------------------------------------------------------
 def security_items(gh):
@@ -301,7 +417,7 @@ def build(out_dir, today=None):
     ops, ga, gh = (load(os.path.join(out_dir, f)) for f in ("ops.json", "ga.json", "github.json"))
     today = today or dt.date.today()
     start = today - dt.timedelta(days=7)
-    sections = {"ops": ops_items(ops), "product": ga_items(ga), "security": security_items(gh)}
+    sections = {"ops": ops_items(ops), "web": web_items(ga), "product": ga_items(ga), "security": security_items(gh)}
     ratio_up, n_up = uptime_ratio(gh)
     for it in sections["ops"]:
         if it["key"] == "external_uptime" and n_up:
@@ -316,6 +432,7 @@ def build(out_dir, today=None):
         "priorities": [{"label": p["label"], "status": p["status"], "action": p["action"]} for p in priorities[:3]],
         "top": {k: (ops or {}).get("vectors", {}).get(k, []) for k in ("slowest_endpoints", "top_5xx", "top_4xx")},
         "channels": channel_lines(ga),
+        "slow_pages": slow_pages(ga),
         "collect_errors": {name: (d or {}).get("errors") for name, d in (("ops", ops), ("ga", ga), ("github", gh))
                            if d and d.get("errors")},
         "missing": [name for name, d in (("ops", ops), ("ga", ga), ("github", gh)) if d is None],
@@ -327,7 +444,8 @@ def build(out_dir, today=None):
     return report
 
 
-TITLES = {"ops": "🛠️ 운영 — SLO·포화도·핵심 기능", "product": "📈 제품 — GA 핵심 지표", "security": "🔒 보안·배포"}
+TITLES = {"ops": "🛠️ 운영 — SLO·포화도·핵심 기능", "web": "⚡ 웹 성능 — 실사용자 코어 웹 바이탈",
+          "product": "📈 제품 — GA 핵심 지표", "security": "🔒 보안·배포"}
 
 
 def markdown(r):
@@ -341,6 +459,9 @@ def markdown(r):
         lines.append("")
     if r["channels"]:
         lines += ["유입 채널: " + " · ".join(r["channels"]), ""]
+    if r.get("slow_pages"):
+        lines += ["LCP 느린 화면 (모바일 p75): " + " · ".join(
+            f"{p['page']} {_sec(p['p75'])} ({p['count']}건)" for p in r["slow_pages"]), ""]
     top = r["top"]
     if top.get("slowest_endpoints"):
         lines += ["느린 API (p95): " + " · ".join(
@@ -355,9 +476,11 @@ def markdown(r):
 
 def discord_payload(r, run_url=None):
     embeds = []
-    colors = {"ops": 0x22C55E, "product": 0x3B82F6, "security": 0xF59E0B}
+    colors = {"ops": 0x22C55E, "web": 0xA855F7, "product": 0x3B82F6, "security": 0xF59E0B}
     for key, title in TITLES.items():
         body = "\n".join(f"{it['status']} **{it['label']}** {it['value']}" for it in r["sections"][key])
+        if key == "web" and r.get("slow_pages"):
+            body += "\n느린 화면: " + " · ".join(f"{p['page']} {_sec(p['p75'])}" for p in r["slow_pages"])
         if key == "product" and r["channels"]:
             body += "\n유입: " + " · ".join(r["channels"])
         embeds.append({"title": title, "description": body[:4000], "color": colors[key]})
