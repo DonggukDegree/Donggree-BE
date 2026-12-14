@@ -8,13 +8,29 @@ import com.donggree.club.internal.domain.enums.ClubRequestStatus;
 import com.donggree.club.internal.domain.enums.ClubRequestType;
 import com.donggree.club.internal.domain.enums.ClubRequesterRole;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ClubRequestTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 27, 12, 0);
+
     private static final ClubRequester REQUESTER = new ClubRequester(ClubRequesterRole.PRESIDENT, " dongle@dgu.ac.kr ");
     private static final ClubRequestPayload INFO = ClubRequestPayload.of(ClubFixtures.profile("소리마루"), ClubPhotos.NONE);
+
+    @Test
+    void 확인_이메일은_기존_형식과_정확한_최대_길이를_유지한다() {
+        String maxLength = "a".repeat(95) + "@b.cd";
+        assertThat(new ClubRequester(ClubRequesterRole.STAFF, maxLength).contact())
+                .isEqualTo(maxLength);
+        assertThat(new ClubRequester(ClubRequesterRole.STAFF, "name+club@sub.example.org").contact())
+                .isEqualTo("name+club@sub.example.org");
+
+        for (String rejected : List.of(maxLength + "x", "a@b.", "a@.c", "a@b@c.de", "a@b c.de")) {
+            assertThatThrownBy(() -> new ClubRequester(ClubRequesterRole.STAFF, rejected))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
 
     @Test
     void 확인_연락처는_이메일_또는_전화번호이고_관계는_필수다() {
