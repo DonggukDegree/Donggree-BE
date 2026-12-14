@@ -7,6 +7,7 @@ import static org.springframework.restdocs.payload.PayloadDocumentation.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.donggree.fence.internal.application.*;
+import com.donggree.fence.internal.application.command.FenceCompletionCommand;
 import com.donggree.fence.internal.application.readmodel.*;
 import com.donggree.global.handler.GeneralExceptionAdvice;
 import com.donggree.global.support.RestDocsSupport;
@@ -145,26 +146,30 @@ class FenceControllerTest extends RestDocsSupport {
     }
 
     @Test
-    void 완성은_서버가_잰_시간과_통계를_돌려준다() throws Exception {
-        given(commands.complete(eq(1L), any()))
+    void 완성은_제출한_시간과_통계를_돌려준다() throws Exception {
+        given(commands.complete(1L, new FenceCompletionCommand("eyJ...", state, 41)))
                 .willReturn(new FenceCompletionReadModel(5, 41, 0, true, LocalDate.of(2026, 11, 28), stats()));
         mockMvc.perform(RestDocumentationRequestBuilders.post("/api/games/fence/completions")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"eyJ...\",\"state\":\"" + state + "\"}"))
+                        .content("{\"token\":\"eyJ...\",\"state\":\"" + state + "\",\"elapsedSeconds\":41}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.elapsedSeconds").value(41))
                 .andExpect(jsonPath("$.result.statistics.records.length()").value(3))
                 .andDo(document(
                         "fence-completion",
                         requestFields(
                                 fieldWithPath("token").description("판 발급 토큰"),
-                                fieldWithPath("state").description("완성한 판 상태. 판정에는 울타리(1)만 쓴다")),
+                                fieldWithPath("state").description("완성한 판 상태. 판정에는 울타리(1)만 쓴다"),
+                                fieldWithPath("elapsedSeconds")
+                                        .optional()
+                                        .description("판을 받은 시점부터 완성까지의 초. 생략하면 서버 경과 시간 적용")),
                         responseFields(concat(
                                 concat(
                                         envelope(),
                                         List.of(
                                                 fieldWithPath("result.size").description("판 크기"),
                                                 fieldWithPath("result.elapsedSeconds")
-                                                        .description("서버가 판을 내준 시각부터 완성까지의 초"),
+                                                        .description("서버가 기록에 적용한 풀이 시간(초)"),
                                                 fieldWithPath("result.hintsUsed")
                                                         .description("이 판에서 쓴 힌트 수"),
                                                 fieldWithPath("result.newRecord")
@@ -172,6 +177,15 @@ class FenceControllerTest extends RestDocsSupport {
                                                 fieldWithPath("result.solvedDate")
                                                         .description("한국 날짜. 적립 확인 targetId(yyyyMMdd)에 쓴다"))),
                                 statistics("result.statistics.")))));
+    }
+
+    @Test
+    void 양수가_아닌_풀이_시간은_검증_오류다() throws Exception {
+        mockMvc.perform(RestDocumentationRequestBuilders.post("/api/games/fence/completions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"eyJ...\",\"state\":\"" + state + "\",\"elapsedSeconds\":0}"))
+                .andExpect(status().isBadRequest());
+        Mockito.verifyNoInteractions(commands);
     }
 
     @Test

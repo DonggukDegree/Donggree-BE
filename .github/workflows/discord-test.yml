@@ -1,0 +1,27 @@
+name: Discord OPS test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Test OPS webhook
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK_URL }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::error::DISCORD_OPS_WEBHOOK_URL 미설정"
+            exit 1
+          fi
+          # 응답 본문에 채널 정보가 포함되므로 HTTP 상태만 확인한다.
+          status=$(curl --silent --max-time 30 --output /dev/null --write-out '%{http_code}' \
+            --url-query 'wait=true' -H 'Content-Type: application/json' \
+            -d '{"content":"🧪 [동그리 BE · OPS 테스트] 운영 알림 연결 확인용 메시지입니다. 장애 알림이 아닙니다.","allowed_mentions":{"parse":[]}}' \
+            "$WEBHOOK")
+          echo "OPS 전송 응답 HTTP $status"
+          test "$status" = 200
