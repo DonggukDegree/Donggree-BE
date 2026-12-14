@@ -24,6 +24,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -89,13 +91,13 @@ class FencePointRewardIntegrationTest {
     void 하루에_여러_판을_풀어도_10P는_한_번이고_다음_날_다시_적립한다() {
         var first = puzzles.issue(5).token();
         wait(42);
-        var result = commands.complete(1L, new FenceCompletionCommand(first, solved(first)));
+        var result = commands.complete(1L, new FenceCompletionCommand(first, solved(first), null));
         assertThat(result.elapsedSeconds()).isEqualTo(42);
         assertThat(result.newRecord()).isTrue();
         assertThat(result.solvedDate()).isEqualTo(today.get());
         var second = puzzles.issue(7).token();
         wait(90);
-        commands.complete(1L, new FenceCompletionCommand(second, solved(second)));
+        commands.complete(1L, new FenceCompletionCommand(second, solved(second), null));
         assertThat(points.getTotalPoints(1L)).isEqualTo(10);
         var stats = queries.statistics(1L);
         assertThat(stats.totalSolved()).isEqualTo(2);
@@ -107,16 +109,49 @@ class FencePointRewardIntegrationTest {
         today.set(today.get().plusDays(1));
         var third = puzzles.issue(10).token();
         wait(300);
-        commands.complete(1L, new FenceCompletionCommand(third, solved(third)));
+        commands.complete(1L, new FenceCompletionCommand(third, solved(third), null));
         assertThat(points.getTotalPoints(1L)).isEqualTo(20);
         assertThat(queries.statistics(1L).currentStreak()).isEqualTo(2);
+    }
+
+    @Test
+    void 서버에_늦게_도착해도_제출한_시간을_응답과_최고_기록에_쓴다() {
+        var token = puzzles.issue(5).token();
+        wait(47);
+        var command = new FenceCompletionCommand(token, solved(token), 41);
+
+        var result = commands.complete(1L, command);
+        assertThat(result.elapsedSeconds()).isEqualTo(41);
+        assertThat(result.newRecord()).isTrue();
+        assertThat(result.statistics().bestSeconds5()).isEqualTo(41);
+        assertThat(queries.statistics(1L).bestSeconds5()).isEqualTo(41);
+
+        wait(20);
+        var again = commands.complete(1L, command);
+        assertThat(again.elapsedSeconds()).isEqualTo(41);
+        assertThat(again.newRecord()).isFalse();
+        assertThat(again.statistics().totalSolved()).isEqualTo(1);
+        assertThat(points.getTotalPoints(1L)).isEqualTo(10);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 48})
+    void 허용_범위_밖의_시간은_기록하지_않는다(int seconds) {
+        var token = puzzles.issue(5).token();
+        wait(47);
+
+        assertThatThrownBy(() -> commands.complete(1L, new FenceCompletionCommand(token, solved(token), seconds)))
+                .isInstanceOfSatisfying(
+                        GeneralException.class, e -> assertThat(e.getCode()).isEqualTo(FenceErrorCode.INVALID_ELAPSED));
+        assertThat(queries.statistics(1L).totalSolved()).isZero();
+        assertThat(points.getTotalPoints(1L)).isZero();
     }
 
     @Test
     void 같은_판을_다시_보내면_기록과_적립을_두_번_하지_않는다() {
         var token = puzzles.issue(5).token();
         wait(30);
-        var command = new FenceCompletionCommand(token, solved(token));
+        var command = new FenceCompletionCommand(token, solved(token), null);
         commands.complete(1L, command);
         var again = commands.complete(1L, command);
         assertThat(again.newRecord()).isFalse();
@@ -124,7 +159,7 @@ class FencePointRewardIntegrationTest {
         // 다른 판을 사이에 풀어도 예전 판은 다시 세지 않는다.
         var other = puzzles.issue(5).token();
         wait(30);
-        commands.complete(1L, new FenceCompletionCommand(other, solved(other)));
+        commands.complete(1L, new FenceCompletionCommand(other, solved(other), null));
         assertThat(commands.complete(1L, command).statistics().totalSolved()).isEqualTo(2);
         assertThat(points.getTotalPoints(1L)).isEqualTo(10);
     }
@@ -134,12 +169,12 @@ class FencePointRewardIntegrationTest {
         var token = puzzles.issue(5).token();
         wait(30);
         var wrong = solved(token).replaceFirst("1", "2");
-        assertThatThrownBy(() -> commands.complete(1L, new FenceCompletionCommand(token, wrong)))
+        assertThatThrownBy(() -> commands.complete(1L, new FenceCompletionCommand(token, wrong, null)))
                 .isInstanceOfSatisfying(
                         GeneralException.class, e -> assertThat(e.getCode()).isEqualTo(FenceErrorCode.NOT_SOLVED));
         var fast = puzzles.issue(10).token();
         wait(2);
-        assertThatThrownBy(() -> commands.complete(1L, new FenceCompletionCommand(fast, solved(fast))))
+        assertThatThrownBy(() -> commands.complete(1L, new FenceCompletionCommand(fast, solved(fast), null)))
                 .isInstanceOfSatisfying(
                         GeneralException.class, e -> assertThat(e.getCode()).isEqualTo(FenceErrorCode.NOT_SOLVED));
         assertThat(players.findById(1L)).isEmpty();
@@ -157,7 +192,7 @@ class FencePointRewardIntegrationTest {
                 .isInstanceOfSatisfying(
                         GeneralException.class, e -> assertThat(e.getCode()).isEqualTo(FenceErrorCode.HINT_LIMIT));
         wait(60);
-        var result = commands.complete(1L, new FenceCompletionCommand(issued.token(), solved(issued.token())));
+        var result = commands.complete(1L, new FenceCompletionCommand(issued.token(), solved(issued.token()), 54));
         assertThat(result.hintsUsed()).isEqualTo(3);
         assertThat(result.newRecord()).isFalse();
         assertThat(result.statistics().bestSeconds7()).isNull();
@@ -168,7 +203,7 @@ class FencePointRewardIntegrationTest {
     void 하루가_지난_판은_힌트와_완성을_받지_않는다() {
         var token = puzzles.issue(5).token();
         wait(24 * 3600 + 1);
-        assertThatThrownBy(() -> commands.complete(1L, new FenceCompletionCommand(token, solved(token))))
+        assertThatThrownBy(() -> commands.complete(1L, new FenceCompletionCommand(token, solved(token), null)))
                 .isInstanceOfSatisfying(
                         GeneralException.class, e -> assertThat(e.getCode()).isEqualTo(FenceErrorCode.EXPIRED));
     }
@@ -177,7 +212,7 @@ class FencePointRewardIntegrationTest {
     void 적립에_실패하면_완성_기록도_롤백되어_같은_요청으로_다시_처리된다() {
         var token = puzzles.issue(5).token();
         wait(30);
-        var command = new FenceCompletionCommand(token, solved(token));
+        var command = new FenceCompletionCommand(token, solved(token), null);
         doThrow(new IllegalStateException("point down")).when(rewards).rewardFenceSolved(eq(1L), any());
         assertThatThrownBy(() -> commands.complete(1L, command)).isInstanceOf(IllegalStateException.class);
         assertThat(queries.statistics(1L).totalSolved()).isZero();
