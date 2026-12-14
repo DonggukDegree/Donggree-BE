@@ -98,8 +98,12 @@ class PlaceReviewQueryServiceTest {
 
         PlaceReviewPageReadModel page = service.getReviews(MEMBER_ID, PLACE_ID, null);
 
+        assertThat(page.myReview()).isNull();
+        then(reviewRepository).should().findByPlaceIdAndAuthorIdAndDeletedAtIsNull(PLACE_ID, MEMBER_ID);
+        then(reviewRepository).should(never()).findByPlaceIdAndAuthorIdAndDeletedAtIsNull(PLACE_ID, 100L);
         PlaceReviewReadModel masked = page.reviews().getFirst();
         assertThat(masked.hidden()).isTrue();
+        assertThat(masked.mine()).isFalse();
         assertThat(masked.content()).isNull();
         assertThat(masked.rating()).isNull();
         assertThat(masked.authorNickname()).isEqualTo("김아코");

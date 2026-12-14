@@ -725,13 +725,16 @@ class SecurityConfigTest {
                         .content("{\"reason\":\"SPAM\"}"))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(reviewReportCommandService);
-        // 로그인 회원은 자기 ID로 조회한다.
+        // 로그인 회원은 요청 파라미터와 무관하게 검증한 JWT의 ID로 조회한다.
         given(placeReviewQueryService.getReviews(1L, 1L, null))
                 .willReturn(new com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel(
                         java.util.List.of(), null, null));
-        mockMvc.perform(get("/api/places/1/reviews").header("Authorization", bearer("STUDENT")))
-                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/places/1/reviews").param("memberId", "2").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.myReview").isEmpty());
         org.mockito.Mockito.verify(placeReviewQueryService).getReviews(1L, 1L, null);
+        org.mockito.Mockito.verify(placeReviewQueryService, org.mockito.Mockito.never())
+                .getReviews(2L, 1L, null);
         mockMvc.perform(post("/api/admin/reviews/1/hide").header("Authorization", bearer("STUDENT")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(placeReviewCommandService, adminReviewCommandService);
