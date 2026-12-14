@@ -1,4 +1,5 @@
-name: Deploy to homeserver
+name: Deploy
+run-name: ${{ inputs.check_only && 'Verify' || 'Deploy' }} BE ${{ github.sha }}
 
 on:
   push:
@@ -8,74 +9,90 @@ on:
       - "build.gradle"
       - "settings.gradle"
       - "Dockerfile"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
+    inputs:
+      check_only:
+        type: boolean
+        description: 변경 없이 배포 연결만 확인 (main 선택)
+        default: true
 
+permissions: {}
 concurrency:
-  group: deploy-donggree-backend
+  group: deploy-BE
   cancel-in-progress: false
 
 jobs:
   deploy:
-    runs-on: [self-hosted, homeserver, donggree-home]
-    timeout-minutes: 30
-
-    env:
-      REPO_DIR: /Users/parkparkjihyeon/homeserver/services/donggree/backend
-      BACKUP_DIR: /Users/parkparkjihyeon/homeserver/backups/donggree-db
-      SERVICE_DIR: /Users/parkparkjihyeon/homeserver/services/donggree
-
+    if: github.repository == 'DonggukDegree/Donggree-BE' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: runner-dispatch
     steps:
-      - name: Sync repo on host
-        id: sync
+      # 소스 체크아웃 및 외부 액션 없이 고정된 워크플로에만 요청한다.
+      - name: Request deployment and wait for completion
+        id: request
+        env:
+          DISPATCH_TOKEN: ${{ secrets.RUNNER_DISPATCH_TOKEN }}
+          CHECK_ONLY: ${{ inputs.check_only && 'true' || 'false' }}
+        shell: python
         run: |
-          cd "$REPO_DIR"
-          before=$(git rev-parse HEAD)
-          git fetch --all --prune
-          git reset --hard origin/main
-          if git diff --quiet "$before" HEAD -- src/main/resources/db/migration; then
-            echo "migration_changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "migration_changed=true" >> "$GITHUB_OUTPUT"
-          fi
+          import json, os, sys, time, urllib.error, urllib.request
 
-      # 마이그레이션이 바뀐 배포는 Flyway 적용(재시작) 전에 덤프한다. 실패하면 배포를 멈춘다.
-      - name: Back up database before migration
-        if: steps.sync.outputs.migration_changed == 'true'
-        run: bash "$REPO_DIR/scripts/backup-db.sh" pre-deploy
+          api = "https://api.github.com/repos/DonggukDegree/runner/actions/"
+          token = os.environ["DISPATCH_TOKEN"]
+          if not token:
+              sys.exit("배포 요청 권한을 확인하세요.")
+          headers = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+                     "X-GitHub-Api-Version": "2026-03-10", "Content-Type": "application/json"}
+          def request(path, data=None):
+              req = urllib.request.Request(api + path, data=data, headers=headers)
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  return json.load(response)
 
-      - name: Build Spring Boot image
-        run: |
-          cd "$SERVICE_DIR"
-          docker compose build
-
-      - name: Restart backend
-        run: |
-          cd "$SERVICE_DIR"
-          docker compose up -d
-
-      - name: Smoke test (actuator/health via Caddy)
-        run: |
-          for i in 1 2 3 4 5; do
-            if docker exec caddy wget -q -O- \
-                --header "Host: donggree.site" \
-                http://localhost/actuator/health > /dev/null 2>&1; then
-              echo "Backend OK"
-              exit 0
-            fi
-            echo "Retry $i..."
-            sleep 10
-          done
-          echo "Backend healthcheck failed"
-          exit 1
-
-      # 배포 실패를 디스코드 운영 채널로 알린다. 웹훅 시크릿이 없으면 건너뛴다(GitHub 실패 메일은 그대로).
-      - name: Notify deploy failure
-        if: failure()
+          verify = os.environ["CHECK_ONLY"] == "true"
+          sha = os.environ["GITHUB_SHA"]
+          payload = {"ref": "dev", "inputs": {"sha": sha, "target": "BE",
+                     "source_run": os.environ["GITHUB_RUN_ID"], "check_only": verify}}
+          try:
+              result = request("workflows/deploy.yml/dispatches", json.dumps(payload).encode())
+              run_id = int(result["workflow_run_id"])
+          except urllib.error.HTTPError as error:
+              sys.exit(f"배포 요청 거부 (HTTP {error.code})")
+          except Exception:
+              sys.exit("배포 요청 접수 여부 확인 필요. 중복 요청 주의.")
+          expected = ("Verify" if verify else "Deploy") + " BE " + sha
+          limit = time.monotonic() + 45 * 60
+          errors = 0
+          while time.monotonic() < limit:
+              time.sleep(10)
+              try:
+                  run = request(f"runs/{run_id}")
+                  errors = 0
+              except Exception:
+                  errors += 1
+                  if errors >= 5:
+                      sys.exit("배포 상태 조회 실패")
+                  continue
+              if (run.get("display_title") != expected or run.get("head_branch") != "dev"
+                      or run.get("path") != ".github/workflows/deploy.yml"
+                      or run.get("event") != "workflow_dispatch"):
+                  sys.exit("응답이 요청과 일치하지 않습니다.")
+              if run["status"] == "completed":
+                  if run["conclusion"] != "success":
+                      if run["conclusion"] == "failure":
+                          with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+                              print("remote_failed=true", file=stream)
+                      sys.exit("비공개 작업이 성공하지 않았습니다.")
+                  print("연결 확인 완료" if verify else "배포 완료")
+                  break
+          else:
+              sys.exit("배포 확인 시간 초과")
+      - name: Notify OPS on request failure
+        if: failure() && !inputs.check_only && steps.request.outputs.remote_failed != 'true'
         env:
           WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          [ -n "$WEBHOOK" ] || { echo "DISCORD_OPS_WEBHOOK_URL 미설정 — 알림 생략"; exit 0; }
-          msg="🚨 **동그리 BE 배포 실패** \`${GITHUB_SHA:0:7}\`\n마이그레이션 전 백업·헬스 체크 중 어디서 멈췄는지 로그를 확인하세요: $RUN_URL"
-          curl -fsS -H "Content-Type: application/json" -d "{\"content\": \"$msg\"}" "$WEBHOOK" > /dev/null
+          test -n "$WEBHOOK" || exit 0
+          payload=$(jq -nc --arg url "$RUN_URL" '{content: ("동그리 BE 배포 요청 확인 필요 " + $url),allowed_mentions:{parse:[]}}')
+          curl -fsS --max-time 15 -H 'Content-Type: application/json' --data "$payload" "$WEBHOOK" >/dev/null
