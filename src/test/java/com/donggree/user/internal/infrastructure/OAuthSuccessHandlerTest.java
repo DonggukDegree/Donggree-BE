@@ -59,14 +59,20 @@ class OAuthSuccessHandlerTest {
     }
 
     @Test
-    void 정지가_아니면_기존처럼_토큰을_발급한다() throws Exception {
+    void 로그인_성공은_URL에_토큰_없이_Secure_HttpOnly_쿠키를_보낸다() throws Exception {
         given(accessGuard.findRestriction(7L)).willReturn(Optional.empty());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSecure(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, authentication());
+        handler.onAuthenticationSuccess(request, response, authentication());
 
-        assertThat(response.getRedirectedUrl()).contains("accessToken=");
-        assertThat(response.getHeader("Set-Cookie")).startsWith("refreshToken=");
+        assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:5173/login/callback?login=success");
+        assertThat(member.getRefreshToken()).isNotBlank();
+        assertThat(response.getHeader("Set-Cookie"))
+                .startsWith("refreshToken=" + member.getRefreshToken() + ";")
+                .contains("HttpOnly", "Secure", "SameSite=Lax");
+        verify(memberRepository).save(member);
     }
 
     private TestingAuthenticationToken authentication() {

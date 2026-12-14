@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +21,7 @@ import com.donggree.user.internal.application.UserCommandService;
 import com.donggree.user.internal.application.UserQueryService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,6 +32,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -193,6 +196,44 @@ class SecurityConfigTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @Test
+    void 허용_출처의_기존_FE_갱신_요청은_별도_CSRF_토큰_없이_처리한다() throws Exception {
+        given(authService.refreshAccessToken("valid-refresh")).willReturn("new-access");
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:3000")
+                        .cookie(new Cookie("refreshToken", "valid-refresh"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.result.accessToken").value("new-access"));
+    }
+
+    @Test
+    void Origin이_없어도_허용_출처의_Referer가_있으면_갱신한다() throws Exception {
+        given(authService.refreshAccessToken("valid-refresh")).willReturn("new-access");
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.REFERER, "http://localhost:3000/clubs")
+                        .cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 출처를_확인할_수_없는_쿠키_갱신_요청은_서비스에_도달하지_않는다() throws Exception {
+        mockMvc.perform(post("/auth/refresh").cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.ORIGIN, "https://untrusted.example")
+                        .header(HttpHeaders.REFERER, "http://localhost:3000/clubs")
+                        .cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.REFERER, "http://localhost:3001/clubs")
+                        .cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(authService);
+    }
 
     @MockitoBean
     private UserQueryService userQueryService;
@@ -725,13 +766,16 @@ class SecurityConfigTest {
                         .content("{\"reason\":\"SPAM\"}"))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(reviewReportCommandService);
-        // 로그인 회원은 자기 ID로 조회한다.
+        // 로그인 회원은 요청 파라미터와 무관하게 검증한 JWT의 ID로 조회한다.
         given(placeReviewQueryService.getReviews(1L, 1L, null))
                 .willReturn(new com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel(
                         java.util.List.of(), null, null));
-        mockMvc.perform(get("/api/places/1/reviews").header("Authorization", bearer("STUDENT")))
-                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/places/1/reviews").param("memberId", "2").header("Authorization", bearer("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.myReview").isEmpty());
         org.mockito.Mockito.verify(placeReviewQueryService).getReviews(1L, 1L, null);
+        org.mockito.Mockito.verify(placeReviewQueryService, org.mockito.Mockito.never())
+                .getReviews(2L, 1L, null);
         mockMvc.perform(post("/api/admin/reviews/1/hide").header("Authorization", bearer("STUDENT")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(placeReviewCommandService, adminReviewCommandService);

@@ -55,6 +55,10 @@ public class DiskImageStorage implements ImageStorage {
     }
 
     private Path resolve(String key) {
-        return root.resolve(ImageKey.require(key));
+        Path path = root.resolve(ImageKey.require(key)).normalize();
+        if (!path.startsWith(root)) {
+            throw new IllegalArgumentException("이미지 저장 키 형식이 올바르지 않습니다");
+        }
+        return path;
     }
 }

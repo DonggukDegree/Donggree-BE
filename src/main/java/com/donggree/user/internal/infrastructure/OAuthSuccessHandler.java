@@ -15,13 +15,11 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * OAuth2 인증 성공 후 JWT를 발급하고 프론트엔드로 리다이렉트하는 핸들러.
- * 액세스 토큰은 리다이렉트 URL 쿼리 파라미터로, 리프레시 토큰은 HttpOnly 쿠키로 전달한다.
- * 리프레시 토큰은 DB에도 저장하여 서버 측 세션 관리를 가능하게 한다.
+ * OAuth2 인증 성공 후 서버 세션을 만들고 프론트엔드 콜백으로 리다이렉트한다.
+ * 리프레시 토큰은 HttpOnly 쿠키로 전달하며, 콜백에서는 기존 갱신 API로 액세스 토큰을 받는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -35,7 +33,6 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
     private String frontendRedirectUrl;
 
     @Override
-    @Transactional
     public void onAuthenticationSuccess(
             HttpServletRequest request, HttpServletResponse response, Authentication authentication)
             throws IOException {
@@ -60,11 +57,9 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
             return;
         }
 
-        String accessToken =
-                jwtTokenProvider.generateAccessToken(memberId, member.getRole().name());
         String refreshToken = jwtTokenProvider.generateRefreshToken(memberId);
 
-        // 리프레시 토큰을 DB에 저장 (서버 측 세션 관리)
+        // 브라우저가 곧바로 갱신할 수 있도록 리포지토리 저장 트랜잭션이 끝난 뒤 리다이렉트한다.
         member.updateRefreshToken(refreshToken);
         memberRepository.save(member);
 
@@ -78,9 +73,8 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
-        // 액세스 토큰을 쿼리 파라미터로 프론트엔드에 전달
         String redirectUrl = UriComponentsBuilder.fromUriString(frontendRedirectUrl)
-                .queryParam("accessToken", accessToken)
+                .queryParam("login", "success")
                 .build()
                 .toUriString();
 

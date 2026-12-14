@@ -8,8 +8,10 @@ import com.donggree.global.auth.JwtTokenProvider;
 import com.donggree.global.auth.MemberAccessGuard;
 import com.donggree.global.logging.RequestDiagnostics;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -18,6 +20,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
@@ -36,9 +39,9 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
@@ -97,8 +100,15 @@ public class SecurityConfig {
         // 정지 회원은 기존 로그인 토큰으로도 요청하지 못하게 필터에서 바로 막는다.
         JwtAuthFilter jwtAuthFilter = new JwtAuthFilter(jwtTokenProvider, accessGuard.getIfAvailable(), objectMapper);
         boolean isLocal = Arrays.asList(env.getActiveProfiles()).contains("local");
-        http.cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .csrf(AbstractHttpConfigurer::disable)
+        CorsConfiguration corsConfiguration = corsConfiguration();
+        UrlBasedCorsConfigurationSource corsSource = new UrlBasedCorsConfigurationSource();
+        corsSource.registerCorsConfiguration("/**", corsConfiguration);
+        http.cors(cors -> cors.configurationSource(corsSource))
+                // API는 Bearer 인증이며, 운영에서 쿠키로 인증하는 쓰기 요청은 토큰 갱신뿐이다.
+                // 기존 브라우저는 CORS 허용 출처가 확인될 때에만 별도 CSRF 토큰 없이 갱신한다.
+                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/auth/refresh"))
+                        .ignoringRequestMatchers(request -> hasTrustedSourceOrigin(request, corsConfiguration)))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 // API 인증은 JWT(Bearer)로만 한다. OAuth 로그인 성공 인증을 세션에 저장/복원하지 않아
@@ -211,7 +221,25 @@ public class SecurityConfig {
         objectMapper.writeValue(response.getWriter(), ApiResponse.onFailure(code));
     }
 
-    private CorsConfigurationSource corsConfigurationSource() {
+    private static boolean hasTrustedSourceOrigin(HttpServletRequest request, CorsConfiguration config) {
+        String origin = request.getHeader(HttpHeaders.ORIGIN);
+        if (origin != null) {
+            return !"null".equals(origin) && config.checkOrigin(origin) != null;
+        }
+
+        String referer = request.getHeader(HttpHeaders.REFERER);
+        if (referer == null) return false;
+
+        try {
+            URI source = URI.create(referer);
+            if (source.getHost() == null || source.getUserInfo() != null) return false;
+            return config.checkOrigin(source.getScheme() + "://" + source.getRawAuthority()) != null;
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    private CorsConfiguration corsConfiguration() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(List.of(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
@@ -219,8 +247,6 @@ public class SecurityConfig {
         config.setExposedHeaders(List.of("X-Request-ID"));
         config.setAllowCredentials(true);
 
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
-        return source;
+        return config;
     }
 }
