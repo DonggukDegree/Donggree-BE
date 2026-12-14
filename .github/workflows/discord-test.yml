@@ -1,36 +1,12 @@
-name: Discord webhook test
+name: Discord OPS test
 
 on:
   workflow_dispatch:
-    inputs:
-      target:
-        description: 테스트 메시지를 보낼 용도
-        type: choice
-        required: true
-        options:
-          - weekly
-          - ops
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  weekly:
-    if: inputs.target == 'weekly'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Test weekly webhook
-        env:
-          DISCORD_WEEKLY_WEBHOOK_URL: ${{ secrets.DISCORD_WEEKLY_WEBHOOK_URL }}
-        run: python3 scripts/weekly-report/build_report.py --test-webhook
-
   ops:
-    if: inputs.target == 'ops'
-    permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
