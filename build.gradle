@@ -28,6 +28,8 @@ ext {
 	set('jackson-bom.version', "2.21.9")
 	// Boot 3.5.16 기본 PostgreSQL 드라이버 42.7.11 취약점(GHSA-j92g-9f8w-j867, high) 패치. Boot가 42.7.12 이상을 기본으로 쓰면 제거.
 	set('postgresql.version', "42.7.15")
+	// 런타임 Log4j API의 MapMessage JSON 직렬화 취약점(CVE-2026-49844) 패치.
+	set('log4j2.version', "2.25.5")
 }
 
 configurations {
