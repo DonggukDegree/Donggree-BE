@@ -20,6 +20,7 @@ import com.donggree.user.internal.application.UserCommandService;
 import com.donggree.user.internal.application.UserQueryService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,6 +31,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -193,6 +195,43 @@ class SecurityConfigTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @Test
+    void 허용_출처의_기존_FE_갱신_요청은_별도_CSRF_토큰_없이_처리한다() throws Exception {
+        given(authService.refreshAccessToken("valid-refresh")).willReturn("new-access");
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:3000")
+                        .cookie(new Cookie("refreshToken", "valid-refresh"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.accessToken").value("new-access"));
+    }
+
+    @Test
+    void Origin이_없어도_허용_출처의_Referer가_있으면_갱신한다() throws Exception {
+        given(authService.refreshAccessToken("valid-refresh")).willReturn("new-access");
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.REFERER, "http://localhost:3000/clubs")
+                        .cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 출처를_확인할_수_없는_쿠키_갱신_요청은_서비스에_도달하지_않는다() throws Exception {
+        mockMvc.perform(post("/auth/refresh").cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.ORIGIN, "https://untrusted.example")
+                        .header(HttpHeaders.REFERER, "http://localhost:3000/clubs")
+                        .cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/auth/refresh")
+                        .header(HttpHeaders.REFERER, "http://localhost:3001/clubs")
+                        .cookie(new Cookie("refreshToken", "valid-refresh")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(authService);
+    }
 
     @MockitoBean
     private UserQueryService userQueryService;
