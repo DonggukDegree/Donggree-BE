@@ -1,17 +1,21 @@
 """주간 리포트: 수집한 JSON(운영·GA·GitHub)을 판정해 디스코드 메시지·마크다운·JSON 으로 만든다.
 
     python scripts/weekly-report/build_report.py out/   # out/ops.json·ga.json·github.json → out/report.{json,md}
-    DISCORD_WEBHOOK=... python scripts/weekly-report/build_report.py out/ --post
+    DISCORD_WEEKLY_WEBHOOK_URL=... python scripts/weekly-report/build_report.py out/ --post
 
 판정 기준(🟢 정상 · 🟡 지켜보기 · 🔴 손볼 것)은 아래 표에 모아 둔다. 기준을 바꾸면 test_build_report.py 도 고친다.
 수집이 안 된 값은 "—"로 두고 판정하지 않는다. 해석·우선순위 판단은 로컬 AI(donggree-weekly-report 스킬)가 report.json 으로 덧붙인다.
 """
 
+import argparse
 import datetime as dt
+import http.client
 import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 
 OK, WATCH, ACT, NA = "🟢", "🟡", "🔴", "⚪"
@@ -484,13 +488,18 @@ def markdown(r):
 def discord_payload(r, run_url=None):
     embeds = []
     colors = {"ops": 0x22C55E, "web": 0xA855F7, "product": 0x3B82F6, "security": 0xF59E0B}
+    # Discord의 한 메시지당 임베드 합계 제한을 네 섹션에 나눠 적용한다.
+    section_limit = 6000 // len(TITLES)
     for key, title in TITLES.items():
         body = "\n".join(f"{it['status']} **{it['label']}** {it['value']}" for it in r["sections"][key])
         if key == "web" and r.get("slow_pages"):
             body += "\n느린 화면: " + " · ".join(f"{p['page']} {_sec(p['p75'])}" for p in r["slow_pages"])
         if key == "product" and r["channels"]:
             body += "\n유입: " + " · ".join(r["channels"])
-        embeds.append({"title": title, "description": body[:4000], "color": colors[key]})
+        limit = section_limit - len(title)
+        if len(body) > limit:
+            body = body[:limit - 1] + "…"
+        embeds.append({"title": title, "description": body, "color": colors[key]})
     head = f"📊 **동그리 주간 리포트** {r['period']}"
     if r["priorities"]:
         head += "\n**먼저 볼 것:** " + " / ".join(f"{p['status']} {p['label']}" for p in r["priorities"])
@@ -501,20 +510,70 @@ def discord_payload(r, run_url=None):
     return {"content": head[:1900], "embeds": embeds, "allowed_mentions": {"parse": []}}
 
 
-def post(payload, webhook):
-    req = urllib.request.Request(webhook, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as res:
-        return res.status
+def post_weekly(payload):
+    webhook = os.environ.get("DISCORD_WEEKLY_WEBHOOK_URL", "").strip()
+    if not webhook:
+        raise SystemExit("DISCORD_WEEKLY_WEBHOOK_URL 미설정")
+    try:
+        # wait=true로 메시지 저장을 확인한다. 응답 원문과 웹훅 URL은 로그에 남기지 않는다.
+        url = urllib.parse.urlsplit(webhook)
+        if url.scheme != "https" or url.netloc not in ("discord.com", "discordapp.com") or not re.fullmatch(
+            r"/api/(?:v\d+/)?webhooks/\d+/[\w.-]+/?", url.path
+        ):
+            raise SystemExit("주간 디스코드 웹훅 URL 형식 확인 필요")
+        query = dict(urllib.parse.parse_qsl(url.query))
+        query["wait"] = "true"
+        req = urllib.request.Request(
+            url._replace(query=urllib.parse.urlencode(query), fragment="").geturl(),
+            data=json.dumps(payload).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "DiscordBot (https://github.com/DonggukDegree/Donggree-BE, 1.0)",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=30) as res:
+            if res.status != 200 or not json.load(res).get("id"):
+                raise SystemExit("주간 디스코드 메시지 생성 미확인")
+    except urllib.error.HTTPError as exc:
+        # 오류 메시지에 요청 정보가 포함될 수 있어 숫자 코드만 표시한다.
+        detail = ""
+        try:
+            code = json.loads(exc.read(4096)).get("code")
+            if isinstance(code, int):
+                detail = f" (Discord 코드 {code})"
+        except (ValueError, AttributeError, OSError):
+            pass
+        raise SystemExit(f"주간 디스코드 전송 실패 HTTP {exc.code}{detail}") from None
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        raise SystemExit("주간 디스코드 연결 또는 응답 확인 실패") from None
+    print("주간 디스코드 메시지 생성 확인 (HTTP 200)")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="동그리 주간 리포트 생성 및 전송")
+    parser.add_argument("out", nargs="?", default="out")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--post", action="store_true", help="생성 후 전송")
+    mode.add_argument("--post-only", action="store_true", help="저장한 report.json 전송")
+    mode.add_argument("--test-webhook", action="store_true", help="실제 지표 없이 테스트 메시지만 전송")
+    args = parser.parse_args()
+    if args.test_webhook:
+        post_weekly({
+            "content": "🧪 [동그리 BE · 주간 리포트 테스트]",
+            "embeds": [{"title": "리포트 연결 확인", "description": "주간 전용 웹훅의 메시지와 임베드 전송 테스트입니다."}],
+            "allowed_mentions": {"parse": []},
+        })
+        return
+    if args.post_only:
+        report = load(os.path.join(args.out, "report.json"))
+        if not report:
+            raise SystemExit("전송할 report.json 확인 필요")
+    else:
+        report = build(args.out)
+        print(markdown(report))
+    if args.post or args.post_only:
+        post_weekly(discord_payload(report, os.environ.get("RUN_URL")))
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "out"
-    rep = build(out)
-    print(markdown(rep))
-    if "--post" in sys.argv:
-        hook = os.environ.get("DISCORD_WEBHOOK")
-        if hook:
-            post(discord_payload(rep, os.environ.get("RUN_URL")), hook)
-            print("디스코드 전송 완료")
-        else:
-            print("DISCORD_WEBHOOK 미설정 — 전송 생략")
+    main()

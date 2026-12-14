@@ -82,13 +82,9 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - name: Build and post report
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEEKLY_WEBHOOK_URL || secrets.DISCORD_OPS_WEBHOOK_URL }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Build report
         run: |
-          python3 scripts/weekly-report/build_report.py out --post
-          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/weekly-report/build_report.py out >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: weekly-report
@@ -99,3 +95,8 @@ jobs:
             out/ga.json
             out/github.json
           retention-days: 90
+      - name: Post weekly report
+        env:
+          DISCORD_WEEKLY_WEBHOOK_URL: ${{ secrets.DISCORD_WEEKLY_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/weekly-report/build_report.py out --post-only
