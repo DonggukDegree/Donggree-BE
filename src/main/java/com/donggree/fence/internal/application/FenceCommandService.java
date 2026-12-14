@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 회원의 판 완성 처리. 정답은 토큰 안의 서버 정답과 비교하고, 풀이 시간은 서버가 판을 내준 시각부터 잰다.
+ * 회원의 판 완성 처리. 정답은 토큰 안의 서버 정답과 비교하고, 브라우저가 확정한 풀이 시간은 서버 경과 시간 범위를 확인한 뒤 기록한다.
  *
  * <p>통계 갱신과 10P 적립(하루 한 번)은 같은 트랜잭션에서 커밋한다. 비회원은 이 요청을 보내지 않는다.
  */
@@ -39,9 +39,13 @@ public class FenceCommandService {
         var puzzle = ticket.puzzle();
         byte[] state = FenceStates.parse(command.state(), puzzle.size());
         if (!puzzle.matches(FenceStates.fences(state))) throw new GeneralException(FenceErrorCode.NOT_SOLVED);
-        long elapsed = Duration.between(ticket.issuedAt(), clock.now()).toSeconds();
-        if (elapsed < MIN_SECONDS.get(puzzle.size())) throw new GeneralException(FenceErrorCode.NOT_SOLVED);
-        int seconds = (int) Math.max(1, elapsed);
+        long serverElapsed = Duration.between(ticket.issuedAt(), clock.now()).toSeconds();
+        int minimum = MIN_SECONDS.get(puzzle.size());
+        if (serverElapsed < minimum) throw new GeneralException(FenceErrorCode.NOT_SOLVED);
+        Integer reported = command.elapsedSeconds();
+        if (reported != null && (reported < minimum || reported > serverElapsed))
+            throw new GeneralException(FenceErrorCode.INVALID_ELAPSED);
+        int seconds = reported == null ? (int) serverElapsed : reported;
         int hints = ledger.hintsUsed(ticket.puzzleId());
 
         players.createIfAbsent(memberId);
