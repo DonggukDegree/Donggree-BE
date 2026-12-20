@@ -1,0 +1,24 @@
+services:
+  caddy-log-reader:
+    image: grafana/alloy:v1.13.2
+    command: ["run", "--storage.path=/var/lib/alloy", "/etc/alloy/config.alloy"]
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: 0.25
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      DONGGREE_LOKI_PUSH_URL: ${DONGGREE_LOKI_PUSH_URL:?Loki push endpoint required}
+    networks: [logging]
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - ${DONGGREE_CADDY_LOG_DIR:?Dedicated Donggree log directory required}:/var/log/donggree:ro
+      - positions:/var/lib/alloy
+
+volumes:
+  positions:
+
+networks:
+  logging:
+    external: true
+    name: ${DONGGREE_LOG_NETWORK:?Existing Loki network required}
