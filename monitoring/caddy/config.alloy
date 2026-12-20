@@ -3,6 +3,10 @@ loki.source.file "donggree_caddy" {
     __path__     = "/var/log/donggree/api-access.jsonl",
     service_name = "donggree-caddy",
   }]
+  file_match {
+    enabled     = true
+    sync_period = "5s"
+  }
   forward_to = [loki.process.donggree_caddy.receiver]
 }
 
