@@ -1,27 +1,33 @@
-# 성적표 제출 5xx 추적
+# 동그리 5xx 운영 추적
 
-Caddy 2.10.2에서 확인한 [설정 조각](pdf-upload-observability.caddyfile)을 운영 담당자가 동그리 사이트에 적용한다. 사이트 바깥에 파일을 import한 뒤, 사이트 블록에 `import pdf_upload_observability /path/to/pdf-upload-access.json`을 추가한다. 기존 `handle_errors` 안에서 오류 페이지 응답 전에 `import pdf_upload_gateway_error`를 추가한다. 오류 핸들러가 없다면 아래처럼 Caddy가 반환하던 HTTP 상태를 유지한다.
+Spring은 HTTP 5xx를 처리 단계·예외 유형·서버 요청 ID와 함께 기록한다. 성적표 제출은 브라우저가 만든 제출 ID로 연결하고, 도착·DB 커밋·응답 완료를 구분한다. 사용자 화면에는 기존 재시도 안내를 표시한다.
+
+## 맥미니 적용
+
+1. Caddy의 `sites/`에 [설정 조각](pdf-upload-observability.caddyfile)을 `donggree-observability.inc`로 둔다. `sites/donggree.caddy`에서 사이트 블록 앞에 `import /etc/caddy/sites/donggree-observability.inc`를 추가한다.
+2. `http://donggree.site` 블록에 `import donggree_api_observability /data/donggree-monitoring/api-access.jsonl`을 추가한다. 기존 `handle_errors`가 있으면 그 안에서 응답보다 앞에 `import donggree_gateway_error`를 추가한다. 없다면 아래 블록을 동그리 사이트에만 추가한다.
+3. Caddy의 호스트 `data/donggree-monitoring` 경로를 만들고 Caddy 쓰기 및 수집기 읽기 권한을 확인한다. `docker exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`로 검사한다. 공용 Caddy의 리로드는 기존 WebSocket 연결에 영향이 있을 수 있으므로 운영 담당자가 적용 시간을 조율한다.
+4. `DONGGREE_CADDY_LOG_DIR`에 위 호스트 디렉터리, `DONGGREE_LOG_NETWORK`에 Loki에 연결된 Docker 네트워크, `DONGGREE_LOKI_PUSH_URL`에 기존 Loki의 `/loki/api/v1/push` URL을 설정한다. 이 디렉터리에서 `docker compose -p donggree-caddy-observability up -d`로 전용 수집기만 실행한다. 수집기는 포트를 공개하지 않으며 동그리 디렉터리만 읽는다.
+5. 생성된 Grafana 파일의 `DonggreeImmediateFailures` 그룹만 기존 동그리 폴더에 등록한다. 두 규칙은 기존 `donggree-discord`를 사용한다. 운영 Grafana의 공용 정책 및 다른 팀의 규칙은 현재 설정을 유지한다.
 
 ```caddyfile
-handle_errors {
-    import pdf_upload_gateway_error
+handle_errors 5xx {
+    import donggree_gateway_error
     respond "" {err.status_code}
 }
 ```
 
-운영 설정과 로그 디렉터리 권한을 확인한 뒤 운영 담당자가 `caddy validate`를 실행한다. Caddy는 이 경로에 제출 ID를 그대로 전달한다. 앱의 다른 API·프록시 대상·인증·재시도 설정은 기존 사이트 블록에서 관리한다. PDF 전용 접근 로그는 응답 상태·시각·지연과 검증된 참조만 보관한다. 기존 공용 Loki 수집 대상은 운영 환경에서 별도로 확인한다.
+## 디스코드 수신과 로그 조회
 
-| 확인 순서 | 해석 |
+Grafana는 30초마다 최근 2분의 로그를 검사한다. 5xx 한 건부터 감지하고, 같은 조건에서 연달아 나온 오류는 묶어서 알린다. Spring이 보낸 500을 Caddy가 그대로 전달한 경우에는 Spring 규칙에서만 감지된다.
+
+| 알림 | 조회 기준 |
 | --- | --- |
-| Caddy 로그에서 `upload_attempt_id` 또는 `cloudflare_ray_id` 검색 | `gateway_reason`이 있으면 Caddy가 오류 응답을 만들었다. 타임아웃·연결 불가·DNS·연결 종료·TLS·기타를 구분한다. |
-| Spring 로그에서 같은 `upload_attempt_id` 또는 Caddy의 `backend_request_id` 검색 | `pdf_upload_received`는 요청 도착, `pdf_upload_committed`는 DB 커밋, `pdf_upload_completed`는 Spring 응답 2xx, `request_failure`는 실패다. `stage`, `root_exception_type`, 필요한 경우 `sql_state`를 확인한다. |
-| Caddy 오류가 있고 Spring의 응답 완료가 없음 | 앱에 도착했는지, DB 커밋까지 마쳤는지 확인한다. 커밋 기록을 찾으면 응답 전송 실패와 저장 실패를 구분할 수 있다. 도착만 기록됐으면 같은 시각의 애플리케이션 재시작이나 시간 초과를 대조한다. |
-| Caddy와 Spring 모두 기록 없음 | 시간대와 Ray ID를 기준으로 Cloudflare의 Edge/Origin 응답 상태를 확인한다. 건별 조회 가능 여부는 Cloudflare 플랜과 로그 보관에 따라 달라진다. |
+| 동그리 API 서버 오류 | `{service_name="donggree-backend"} \| json`에서 알림의 `endpoint`, `http_status`, `stage`와 시각을 기준으로 조회 |
+| 동그리 Caddy 게이트웨이 오류 | `{service_name="donggree-caddy"} \| json`에서 알림의 `operation`, `status`, `gateway_reason`으로 조회 |
 
-Spring `pdf_upload_persist`에는 트랜잭션 커밋까지 포함된다. 명시적으로 분류된 기존 오류 단계(예: `pdf_json_encode`)도 유지된다. 참조는 진단용이며 인증·사용자 식별·중복 저장 방지에 쓰지 않는다.
+성적표 오류는 `upload_attempt_id`로 두 로그를 연결한다. Caddy 로그의 `backend_request_id`는 Spring의 `request_id`와 같다. `pdf_upload_committed`가 있으면 응답이 끊겨도 DB 커밋을 확인할 수 있다. 요청·응답 원문, PDF 내용, 인증 정보는 전용 로그에서 제외한다.
 
-```logql
-{service_name="donggree-backend"} | json | upload_attempt_id="<제출 UUID>"
-```
+두 로그에 기록이 없는 Cloudflare 자체 오류는 Cloudflare에서 발생 시각과 5xx 집계를 확인한다. 개별 요청 조회는 계정의 Cloudflare 로그 기능과 보관 범위에 따른다. [Cloudflare 5xx 조회](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/)
 
-[Cloudflare의 5xx 및 Ray ID 조회 안내](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/)
+재현 점검은 별도 테스트 경로와 프로세스에서 수행한다. 정상 연결된 테스트 서버가 반환한 500과, 업스트림 연결을 거부한 Caddy의 502가 각각 해당 규칙에서만 감지되는지 확인한다.

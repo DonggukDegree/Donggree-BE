@@ -20,6 +20,8 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     private static final Pattern UPLOAD_ATTEMPT_ID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 
+    private static final Pattern CLOUDFLARE_RAY_ID = Pattern.compile("[0-9a-f]{16}-[A-Z]{3}");
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -28,6 +30,8 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         request.setAttribute(REQUEST_ID, requestId);
         response.setHeader("X-Request-ID", requestId);
         MDC.put("request_id", requestId);
+        String rayId = request.getHeader("CF-Ray");
+        if (rayId != null && CLOUDFLARE_RAY_ID.matcher(rayId).matches()) MDC.put("cloudflare_ray_id", rayId);
         String method = request.getMethod();
         MDC.put(
                 "http_method",
@@ -56,7 +60,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                 Object detail = request.getAttribute(RequestDiagnostics.FAILURE);
                 int status = response.getStatus();
                 // 미처리 예외로 서블릿의 오류 디스패치가 남았다면 초기 상태(200)를 기록하지 않는다.
-                if (pdfUpload && escaped && !response.isCommitted() && status < 400) status = 500;
+                if (escaped && !response.isCommitted() && status < 400) status = 500;
                 long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
                 if ((detail instanceof RequestDiagnostics.Failure || status >= 400)
                         && request.getAttribute(RequestDiagnostics.LOGGED) == null) {
