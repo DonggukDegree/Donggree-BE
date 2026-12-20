@@ -1,0 +1,44 @@
+loki.source.file "donggree_caddy" {
+  targets = [{
+    __path__     = "/var/log/donggree/api-access.jsonl",
+    service_name = "donggree-caddy",
+  }]
+  file_match {
+    enabled     = true
+    sync_period = "5s"
+  }
+  forward_to = [loki.process.donggree_caddy.receiver]
+}
+
+loki.process "donggree_caddy" {
+  stage.json {
+    expressions = {
+      status_code = "status",
+      emitted_at  = "ts",
+    }
+    drop_malformed = true
+  }
+
+  stage.drop {
+    source     = "status_code"
+    expression = "^[1-4][0-9][0-9]$"
+  }
+
+  stage.timestamp {
+    source            = "emitted_at"
+    format            = "Unix"
+    action_on_failure = "skip"
+  }
+
+  stage.label_drop {
+    values = ["filename"]
+  }
+
+  forward_to = [loki.write.shared.receiver]
+}
+
+loki.write "shared" {
+  endpoint {
+    url = sys.env("DONGGREE_LOKI_PUSH_URL")
+  }
+}

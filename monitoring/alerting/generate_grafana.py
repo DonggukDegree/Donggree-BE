@@ -9,7 +9,7 @@
     동그리 경보만 동그리 디스코드로 보낼 수 있다.
 
 변환 규칙
-    - 규칙 하나 = Grafana 규칙 하나. 쿼리 A(PromQL, instant) + 조건 C(A 가 반환한 시계열은 모두 발생).
+    - 규칙 하나 = Grafana 규칙 하나. 쿼리 A(PromQL/LogQL, instant) + 조건 C(A 가 반환한 시계열은 모두 발생).
       rules.yml 의 expr 가 임계 판정까지 하므로, 남은 시계열이 곧 발생이다(값은 0 이상).
     - 결과가 비면 정상(noDataState: OK), 판정 오류도 정상(execErrState: OK). 판정 오류는
       DonggreeRuleEvaluationFailing 이 알리고, Prometheus·Grafana 자체 장애는 Watchdog 침묵으로 바깥에서 안다.
@@ -26,6 +26,7 @@ import yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
 RULES = HERE / "rules.yml"
+LOG_RULES = HERE / "log-rules.yml"
 TEMPLATE = HERE / "discord.tmpl"
 OUTPUT = HERE.parent / "grafana" / "provisioning" / "alerting" / "donggree-alerting.yaml"
 
@@ -37,7 +38,7 @@ REPEAT = {"critical": "1h", "warning": "6h"}
 
 HEADER = """\
 # 자동 생성 파일 — 직접 고치지 말 것.
-# 원본: monitoring/alerting/rules.yml(규칙)·discord.tmpl(메시지). 생성: python3 monitoring/alerting/generate_grafana.py
+# 원본: monitoring/alerting/rules.yml·log-rules.yml(규칙)·discord.tmpl(메시지). 생성: python3 monitoring/alerting/generate_grafana.py
 #
 # Grafana 가 시작할 때 읽는다(로컬 compose·홈서버 공용 Grafana 공통). 필요한 Grafana 환경변수:
 #   DONGGREE_DISCORD_ALERT_WEBHOOK  동그리 경보 디스코드 웹훅
@@ -57,7 +58,7 @@ def to_grafana_annotation(text):
     return re.sub(r"\{\{\s*\$value\b(.*?)\}\}", r"{{ with $values.A }}{{ .Value\1}}{{ end }}", text)
 
 
-def to_grafana_rule(rule):
+def to_grafana_rule(rule, datasource_uid=DATASOURCE_UID):
     name = rule["alert"]
     severity = rule["labels"]["severity"]
     labels = {"service": "donggree", **rule["labels"]}
@@ -74,9 +75,20 @@ def to_grafana_rule(rule):
         notification = {
             "receiver": DISCORD,
             "group_by": ["alertname", "grafana_folder"],
-            "group_wait": "30s",
+            "group_wait": "0s" if datasource_uid == "loki" else "30s",
             "group_interval": "5m",
             "repeat_interval": REPEAT[severity],
+        }
+    if datasource_uid == "loki":
+        model = {"refId": "A", "expr": " ".join(rule["expr"].split()), "queryType": "instant", "editorMode": "code"}
+    else:
+        model = {
+            "refId": "A",
+            "expr": " ".join(rule["expr"].split()),
+            "instant": True,
+            "range": False,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
         }
     return {
         "uid": rule_uid(name),
@@ -86,15 +98,8 @@ def to_grafana_rule(rule):
             {
                 "refId": "A",
                 "relativeTimeRange": {"from": 3600, "to": 0},
-                "datasourceUid": DATASOURCE_UID,
-                "model": {
-                    "refId": "A",
-                    "expr": " ".join(rule["expr"].split()),
-                    "instant": True,
-                    "range": False,
-                    "intervalMs": 1000,
-                    "maxDataPoints": 43200,
-                },
+                "datasourceUid": datasource_uid,
+                "model": model,
             },
             {
                 "refId": "C",
@@ -134,14 +139,16 @@ _Dumper.add_representer(str, _str)
 def build():
     source = yaml.safe_load(RULES.read_text(encoding="utf-8"))
     groups = []
-    for group in source["groups"]:
-        groups.append({
-            "orgId": 1,
-            "name": group["name"],
-            "folder": FOLDER,
-            "interval": group.get("interval", "1m"),
-            "rules": [to_grafana_rule(r) for r in group["rules"]],
-        })
+    log_source = yaml.safe_load(LOG_RULES.read_text(encoding="utf-8"))
+    for datasource_uid, config in ((DATASOURCE_UID, source), ("loki", log_source)):
+        for group in config["groups"]:
+            groups.append({
+                "orgId": 1,
+                "name": group["name"],
+                "folder": FOLDER,
+                "interval": group.get("interval", "1m"),
+                "rules": [to_grafana_rule(r, datasource_uid) for r in group["rules"]],
+            })
     doc = {
         "apiVersion": 1,
         "contactPoints": [

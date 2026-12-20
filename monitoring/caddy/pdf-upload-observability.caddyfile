@@ -1,0 +1,69 @@
+# 기존 동그리 사이트 블록에 import donggree_api_observability.
+(donggree_api_observability) {
+	@donggree_api path /api/* /auth/* /oauth/* /oauth2/*
+
+	map "{http.request.method} {http.request.uri.path}" {donggree_operation} {
+		"PUT /api/users/me/reports" pdf_upload
+		default api
+	}
+
+	# 요청/응답의 헤더·주소·쿼리·본문을 통째로 보관하지 않는다.
+	log donggree_api {
+		no_hostname
+		output file {args[0]} {
+			roll_size 5MiB
+			roll_keep 5
+			roll_keep_for 168h
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+
+	map @donggree_api {http.request.header.X-Upload-Attempt-ID} {pdf_attempt_id} {
+		~^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ${0}
+		default ""
+	}
+
+	map @donggree_api {http.request.header.CF-Ray} {pdf_ray_id} {
+		~^[a-f0-9]{16}-[A-Z]{3}$ ${0}
+		default ""
+	}
+
+	map @donggree_api {http.response.header.X-Request-ID} {pdf_backend_request_id} {
+		~^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ${0}
+		default ""
+	}
+
+	log_name @donggree_api donggree_api
+	log_append @donggree_api operation {donggree_operation}
+	log_append @donggree_api upload_attempt_id {pdf_attempt_id}
+	log_append @donggree_api cloudflare_ray_id {pdf_ray_id}
+	log_append @donggree_api backend_request_id {pdf_backend_request_id}
+}
+
+# 기존 handle_errors 안에서 최종 응답에 앞서 import donggree_gateway_error.
+# reverse_proxy가 정상 전달한 Spring HTTP 500은 이 오류 라우트를 통과하지 않는다.
+(donggree_gateway_error) {
+	@donggree_gateway_error {
+		path /api/* /auth/* /oauth/* /oauth2/*
+		expression `int({err.status_code}) >= 500`
+	}
+
+	map @donggree_gateway_error {err.message} {pdf_gateway_reason} {
+		~(?i)(timeout|deadline.exceeded) upstream_timeout
+		~(?i)(connection.refused|network.is.unreachable|no.route.to.host|no.upstreams.available) upstream_unavailable
+		~(?i)(no.such.host|server.misbehaving) upstream_dns
+		~(?i)(connection.reset|broken.pipe|unexpected.eof|^eof$) upstream_disconnected
+		~(?i)(tls|x509) upstream_tls
+		default gateway_error
+	}
+
+	log_append @donggree_gateway_error gateway_error_id {err.id}
+	log_append @donggree_gateway_error gateway_reason {pdf_gateway_reason}
+}

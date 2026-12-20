@@ -2,6 +2,7 @@ package com.donggree.global.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -25,6 +26,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -91,6 +93,45 @@ class RequestLoggingFilterTest {
                         "PRIVATE_PDF_SQL_VALUE",
                         "private@example.com");
         assertThat(MDC.get("request_id")).isNull();
+    }
+
+    @Test
+    void PDF_500은_도착과_SQL_실패를_같은_제출ID_및_서버ID로_연결한다() throws Exception {
+        String attemptId = "d5ee0030-30c8-44c4-9bff-0e30dfbabe32";
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new FailureController())
+                .setControllerAdvice(new GeneralExceptionAdvice())
+                .addFilters(filter)
+                .build();
+        var response = mvc.perform(put("/api/users/me/reports").header("X-Upload-Attempt-ID", attemptId))
+                .andReturn()
+                .getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(appender.list).hasSize(2).allSatisfy(event -> assertThat(event.getMDCPropertyMap())
+                .containsEntry("upload_attempt_id", attemptId)
+                .containsEntry("request_id", response.getHeader("X-Request-ID")));
+        assertThat(fields(appender.list.getFirst())).containsEntry("event", "pdf_upload_received");
+        ILoggingEvent failure = appender.list.getLast();
+        assertThat(fields(failure))
+                .containsEntry("event", "request_failure")
+                .containsEntry("stage", "pdf_upload_persist")
+                .containsEntry("sql_state", "23503");
+        assertThat(encode(failure)).doesNotContain("PRIVATE_PDF_SQL_VALUE");
+        assertThat(MDC.get("upload_attempt_id")).isNull();
+    }
+
+    @Test
+    void PDF_응답완료는_기록하되_비정상_제출ID는_기록하지_않는다() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/users/me/reports");
+        request.addHeader("X-Upload-Attempt-ID", "PRIVATE_PDF_SQL_VALUE");
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
+        assertThat(appender.list).hasSize(2).allSatisfy(event -> {
+            assertThat(event.getMDCPropertyMap()).doesNotContainKey("upload_attempt_id");
+            assertThat(encode(event)).doesNotContain("PRIVATE_PDF_SQL_VALUE");
+        });
+        assertThat(fields(appender.list.getLast()))
+                .containsEntry("event", "pdf_upload_completed")
+                .containsEntry("http_status", 200);
     }
 
     @Test
@@ -267,6 +308,12 @@ class RequestLoggingFilterTest {
 
     @RestController
     static class FailureController {
+        @PutMapping("/api/users/me/reports")
+        void uploadFailure() throws SQLException {
+            RequestDiagnostics.stage("pdf_upload_persist");
+            throw new SQLException("PRIVATE_PDF_SQL_VALUE", "23503");
+        }
+
         record Input(String name, @jakarta.validation.constraints.NotBlank String email) {}
 
         @org.springframework.web.bind.annotation.PostMapping("/api/test")
