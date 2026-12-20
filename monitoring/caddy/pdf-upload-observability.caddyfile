@@ -1,0 +1,68 @@
+# 기존 동그리 사이트 블록에 import pdf_upload_observability.
+(pdf_upload_observability) {
+	@pdf_upload {
+		method PUT
+		path /api/users/me/reports
+	}
+
+	# 요청/응답의 헤더·주소·쿼리·본문을 통째로 보관하지 않는다.
+	log pdf_upload {
+		no_hostname
+		output file {args[0]} {
+			roll_size 5MiB
+			roll_keep 5
+			roll_keep_for 168h
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+
+	map @pdf_upload {http.request.header.X-Upload-Attempt-ID} {pdf_attempt_id} {
+		~^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ${0}
+		default ""
+	}
+
+	map @pdf_upload {http.request.header.CF-Ray} {pdf_ray_id} {
+		~^[a-f0-9]{16}-[A-Z]{3}$ ${0}
+		default ""
+	}
+
+	map @pdf_upload {http.response.header.X-Request-ID} {pdf_backend_request_id} {
+		~^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ${0}
+		default ""
+	}
+
+	log_name @pdf_upload pdf_upload
+	log_append @pdf_upload operation pdf_upload
+	log_append @pdf_upload upload_attempt_id {pdf_attempt_id}
+	log_append @pdf_upload cloudflare_ray_id {pdf_ray_id}
+	log_append @pdf_upload backend_request_id {pdf_backend_request_id}
+}
+
+# 기존 handle_errors 안에서 최종 응답에 앞서 import pdf_upload_gateway_error.
+# reverse_proxy가 정상 전달한 Spring HTTP 500은 이 오류 라우트를 통과하지 않는다.
+(pdf_upload_gateway_error) {
+	@pdf_gateway_error {
+		method PUT
+		path /api/users/me/reports
+		expression `int({err.status_code}) >= 500`
+	}
+
+	map @pdf_gateway_error {err.message} {pdf_gateway_reason} {
+		~(?i)(timeout|deadline.exceeded) upstream_timeout
+		~(?i)(connection.refused|network.is.unreachable|no.route.to.host|no.upstreams.available) upstream_unavailable
+		~(?i)(no.such.host|server.misbehaving) upstream_dns
+		~(?i)(connection.reset|broken.pipe|unexpected.eof|^eof$) upstream_disconnected
+		~(?i)(tls|x509) upstream_tls
+		default gateway_error
+	}
+
+	log_append @pdf_gateway_error gateway_error_id {err.id}
+	log_append @pdf_gateway_error gateway_reason {pdf_gateway_reason}
+}

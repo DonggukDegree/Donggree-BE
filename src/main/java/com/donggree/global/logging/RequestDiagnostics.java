@@ -15,6 +15,7 @@ import org.springframework.web.servlet.HandlerMapping;
 @org.springframework.modulith.NamedInterface("diagnostics")
 public final class RequestDiagnostics {
     static final String FAILURE = RequestDiagnostics.class.getName() + ".failure";
+    private static final String STAGE = RequestDiagnostics.class.getName() + ".stage";
     static final String LOGGED = RequestDiagnostics.class.getName() + ".logged";
     public static final String AUTH_REASON = RequestDiagnostics.class.getName() + ".authReason";
     private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(RequestDiagnostics.class);
@@ -51,7 +52,33 @@ public final class RequestDiagnostics {
 
     /** reason은 서버가 정의한 설명만 전달한다. 예외 메시지나 사용자 입력을 전달하지 않는다. */
     public static void failure(HttpServletRequest request, String code, String stage, String reason, Throwable cause) {
-        request.setAttribute(FAILURE, new Failure(code, stage, reason, cause));
+        Object currentStage = request.getAttribute(STAGE);
+        String failureStage = "application".equals(stage) && currentStage instanceof String step ? step : stage;
+        request.setAttribute(FAILURE, new Failure(code, failureStage, reason, cause));
+    }
+
+    /** 현재 요청의 처리 단계. 고정된 서버 내부 코드만 사용한다. */
+    public static void stage(String stage) {
+        HttpServletRequest request = currentRequest();
+        if (request != null) request.setAttribute(STAGE, stage);
+    }
+
+    /** 트랜잭션이 커밋된 뒤 응답 생성·전송과 독립적으로 기록한다. */
+    public static void uploadCommitted() {
+        uploadLifecycle("committed", 0, 0);
+    }
+
+    static void uploadLifecycle(String phase, int status, long durationMs) {
+        try {
+            LOG.atInfo()
+                    .addKeyValue("event", "pdf_upload_" + phase)
+                    .addKeyValue("endpoint", "/api/users/me/reports")
+                    .addKeyValue("http_status", status)
+                    .addKeyValue("duration_ms", durationMs)
+                    .log("성적표 업로드 요청");
+        } catch (RuntimeException ignored) {
+            // 관측 실패로 업로드를 중단하지 않는다.
+        }
     }
 
     public static void authenticationFailure(Throwable cause) {
@@ -117,6 +144,7 @@ public final class RequestDiagnostics {
         if (request == null) return "BACKGROUND";
         Object template = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         if (template != null && !template.toString().equals("/**")) return template.toString();
+        if (isPdfUpload(request)) return "/api/users/me/reports";
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if (Set.of("/oauth/callback/kakao", "/oauth2/authorization/kakao", "/auth/refresh", "/auth/logout")
                 .contains(path)) return path;
@@ -124,6 +152,11 @@ public final class RequestDiagnostics {
         if (path.equals("/actuator") || path.startsWith("/actuator/")) return "/actuator/**";
         if (path.equals("/api") || path.startsWith("/api/")) return "/api/**";
         return "UNMATCHED";
+    }
+
+    static boolean isPdfUpload(HttpServletRequest request) {
+        return "PUT".equals(request.getMethod())
+                && request.getRequestURI().equals(request.getContextPath() + "/api/users/me/reports");
     }
 
     private static HttpServletRequest currentRequest() {

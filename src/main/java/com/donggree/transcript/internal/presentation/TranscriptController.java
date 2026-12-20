@@ -5,6 +5,7 @@ import com.donggree.global.apiPayload.ApiResponse;
 import com.donggree.global.apiPayload.code.GeneralSuccessCode;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.auth.LoginMemberId;
+import com.donggree.global.logging.RequestDiagnostics;
 import com.donggree.transcript.internal.application.TranscriptCommandService;
 import com.donggree.transcript.internal.application.TranscriptUploadTelemetry;
 import com.donggree.transcript.internal.application.command.CourseRecordCreateCommand;
@@ -107,13 +108,17 @@ public class TranscriptController implements TranscriptApi {
     @PutMapping
     public ApiResponse<TranscriptCreateResponse> createTranscript(
             @LoginMemberId Long memberId, @RequestParam(value = "file", required = false) MultipartFile file) {
+        RequestDiagnostics.stage("pdf_upload_student_check");
         // 학생이 아니면 PDF를 파싱하기 전에 막는다. 본인 확인(validatePdfOwner)도 학생이 아니면 거절한다.
         userLookupService.requireDonggukStudent(memberId);
+        RequestDiagnostics.stage("pdf_upload_read");
         if (file == null || file.isEmpty()) {
             throw new GeneralException(TranscriptErrorCode.PDF_FILE_REQUIRED);
         }
         try {
-            TranscriptParseResult parseResult = transcriptCommandService.parseTranscript(file.getBytes());
+            byte[] pdfBytes = file.getBytes();
+            RequestDiagnostics.stage("pdf_upload_parse");
+            TranscriptParseResult parseResult = transcriptCommandService.parseTranscript(pdfBytes);
             ParsedTranscriptData parsed = parseResult.parsedData();
             Map<String, String> meta = parsed.meta();
 
@@ -128,8 +133,10 @@ public class TranscriptController implements TranscriptApi {
                     || meta.get("이수학기") == null) {
                 throw new GeneralException(TranscriptErrorCode.PDF_PARSING_FAILED);
             }
+            RequestDiagnostics.stage("pdf_upload_owner_check");
             memberIdentityService.validatePdfOwner(memberId, pdfStudentId, pdfName);
 
+            RequestDiagnostics.stage("pdf_upload_curriculum_lookup");
             // 학과 연결 실패는 졸업 판정만 제한한다. 본인 확인을 마친 성적표와 원문은 보존한다.
             Long deptId = curriculumLookupService
                     .findDepartmentId(
@@ -148,6 +155,7 @@ public class TranscriptController implements TranscriptApi {
                     .findDepartmentId(meta.get("복수2"), parsed.admissionYear(), true, null)
                     .orElse(null);
 
+            RequestDiagnostics.stage("pdf_upload_prepare");
             TranscriptCreateData createData = transcriptCommandService.buildCreateData(
                     memberId, parseResult.rawDataJson(), parsed, deptId, sub1Id, sub2Id, dual1Id, dual2Id);
 
@@ -163,8 +171,12 @@ public class TranscriptController implements TranscriptApi {
                             c.retake()))
                     .toList();
 
+            // 서비스 프록시에서 트랜잭션 커밋이 끝날 때까지 이 단계를 유지한다.
+            RequestDiagnostics.stage("pdf_upload_persist");
             TranscriptCreateResult result =
                     transcriptCommandService.createTranscript(createData, courses, pdfStudentId, pdfName);
+            RequestDiagnostics.stage("pdf_upload_response");
+            RequestDiagnostics.uploadCommitted();
             telemetry.saved(
                     file.getSize(),
                     courses.size(),
