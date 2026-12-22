@@ -49,7 +49,7 @@ class UserIdentityServiceImplTest {
     @Test
     void 학생이_아니면_본인_인증_처리를_하지_않는다() {
         Member external = member(MemberType.EXTERNAL);
-        given(memberRepository.findById(1L)).willReturn(Optional.of(external));
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.of(external));
 
         service.verifyIdentityIfMatch(1L, "2026000001", "테스트");
 
@@ -61,6 +61,7 @@ class UserIdentityServiceImplTest {
         Member student = member(MemberType.STUDENT);
         ReflectionTestUtils.setField(student, "id", 1L);
         given(memberRepository.findById(1L)).willReturn(Optional.of(student));
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.of(student));
         given(memberRepository.existsByStudentIdAndIdentityVerifiedTrueAndIdNot("2026000001", 1L))
                 .willReturn(true);
 
@@ -71,7 +72,7 @@ class UserIdentityServiceImplTest {
 
     @Test
     void 동시에_인증해_DB_제약에_걸리면_USER409_2로_바꾼다() {
-        given(memberRepository.findById(1L)).willReturn(Optional.of(member(MemberType.STUDENT)));
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.of(member(MemberType.STUDENT)));
         willThrow(new DataIntegrityViolationException("duplicate"))
                 .given(memberRepository)
                 .flush();
@@ -84,6 +85,7 @@ class UserIdentityServiceImplTest {
         Member student = member(MemberType.STUDENT);
         student.verifyIdentity();
         given(memberRepository.findById(1L)).willReturn(Optional.of(student));
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.of(student));
 
         service.validatePdfOwner(1L, "2026000001", "테스트");
         service.verifyIdentityIfMatch(1L, "2026000001", "테스트");

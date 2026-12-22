@@ -93,7 +93,7 @@ class UserCommandServiceTest {
     void 닉네임을_변경하면_수정된_프로필이_반환된다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
                 memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null));
@@ -107,7 +107,7 @@ class UserCommandServiceTest {
     @Test
     void 수정_시_존재하지_않는_회원이면_MEMBER_NOT_FOUND_예외가_발생한다() {
         Long memberId = 999L;
-        given(memberRepository.findById(memberId)).willReturn(Optional.empty());
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null)))
@@ -120,7 +120,7 @@ class UserCommandServiceTest {
     void 온보딩_미완료_상태에서_수정하면_NOT_ONBOARDED_예외가_발생한다() {
         Long memberId = 1L;
         Member member = Member.registerKakaoMember("kakao-123", "alice@example.com");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null)))
@@ -133,7 +133,7 @@ class UserCommandServiceTest {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
         member.verifyIdentity();
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(null, "2023999999", "하승연", "동동이", null)))
@@ -147,7 +147,7 @@ class UserCommandServiceTest {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
         member.verifyIdentity();
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(null, "2023123456", "홍길동", "동동이", null)))
@@ -253,7 +253,7 @@ class UserCommandServiceTest {
     void 외부인은_학번을_입력해_학생으로_바꿀_수_있다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.EXTERNAL, null, "방문자");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
                 memberId, new UpdateUserInfoCommand(MemberType.STUDENT, "2023123456", "방문자", "방문자", null));
@@ -267,7 +267,7 @@ class UserCommandServiceTest {
     void 외부인이_학번_없이_학생으로_바꾸면_STUDENT_ID_REQUIRED_예외가_발생한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.EXTERNAL, null, "방문자");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(MemberType.STUDENT, null, "방문자", "방문자", null)))
@@ -281,7 +281,7 @@ class UserCommandServiceTest {
     void 외부인이_교직원으로_바꾸면_승인_대기가_되고_승인_요청_이벤트를_발행한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.EXTERNAL, null, "방문자");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
                 memberId, new UpdateUserInfoCommand(MemberType.STAFF, "2023123456", "방문자", "교직원", "법학과"));
@@ -297,7 +297,7 @@ class UserCommandServiceTest {
     void 학생은_다른_유형으로_바꿀_수_없다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(MemberType.EXTERNAL, null, "하승연", "동동이", null)))
@@ -310,7 +310,7 @@ class UserCommandServiceTest {
     void 승인_대기_교직원도_학생으로_바꿀_수_없다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.STAFF, null, "김교수");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(MemberType.STUDENT, "2023123456", "김교수", "교수", null)))
@@ -323,7 +323,7 @@ class UserCommandServiceTest {
     void 교직원은_학번_없이_프로필을_수정하고_보낸_학번은_무시한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.STAFF, null, "김교수");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
                 memberId, new UpdateUserInfoCommand(null, "2023123456", "김교수", "교수님", "다른학과"));
@@ -338,7 +338,7 @@ class UserCommandServiceTest {
     void 학생이_학번을_비우면_STUDENT_ID_REQUIRED_예외가_발생한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(null, null, "하승연", "동동이", null)))

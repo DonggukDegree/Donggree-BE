@@ -39,7 +39,8 @@ public class UserIdentityServiceImpl implements UserIdentityService {
         if (pdfStudentId == null || pdfName == null) {
             return;
         }
-        memberRepository.findById(memberId).ifPresent(member -> {
+        // 인증과 동시에 학번이나 이름을 바꿔 다른 사람의 학번으로 인증되는 일을 막으려고 회원 행을 잠근다.
+        memberRepository.findByIdForUpdate(memberId).ifPresent(member -> {
             if (member.isDonggukStudent()
                     && member.getStudentId() != null
                     && pdfStudentId.equals(member.getStudentId())

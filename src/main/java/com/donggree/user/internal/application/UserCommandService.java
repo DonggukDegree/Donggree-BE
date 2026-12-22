@@ -76,8 +76,9 @@ public class UserCommandService {
         String trimmedName = command.name().trim();
         String trimmedNickname = command.nickname().trim();
 
+        // 본인 인증과 동시에 들어와도 인증 여부를 확인한 뒤에만 학번과 이름을 바꾸도록 회원 행을 잠근다.
         Member member = memberRepository
-                .findById(memberId)
+                .findByIdForUpdate(memberId)
                 .orElseThrow(() -> new GeneralException(UserErrorCode.MEMBER_NOT_FOUND));
 
         if (!member.hasCompletedOnboarding()) {
