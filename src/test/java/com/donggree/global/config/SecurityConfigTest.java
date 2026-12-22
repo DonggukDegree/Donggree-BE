@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -45,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@WebMvcTest
+@WebMvcTest(properties = "app.features.roadmap=true")
 // 운영처럼 클래스 프록시를 쓰게 한다. 없으면 Swagger 인터페이스를 구현한 @PreAuthorize 컨트롤러가
 // 인터페이스 프록시가 되어 핸들러 매핑에서 빠진다.
 @ImportAutoConfiguration(AopAutoConfiguration.class)
@@ -248,6 +249,16 @@ class SecurityConfigTest {
     private com.donggree.user.internal.application.SchoolEmailVerificationCommandService schoolEmailVerifications;
 
     @Test
+    void 수강_로드맵은_로그인이_필요하다() throws Exception {
+        mockMvc.perform(get("/api/roadmap")).andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/roadmap")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"semesters\":[],\"courses\":[],\"checkedKeys\":[]}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(roadmapQueryService, roadmapCommandService);
+    }
+
+    @Test
     void 학교이메일_인증_API는_로그인이_필요하다() throws Exception {
         String endpoint = "/api/users/me/school-email-verification";
         mockMvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
@@ -296,6 +307,12 @@ class SecurityConfigTest {
 
     @MockitoBean
     private com.donggree.graduation.internal.application.query.GraduationQueryService graduationQueryService;
+
+    @MockitoBean
+    private com.donggree.roadmap.internal.application.RoadmapQueryService roadmapQueryService;
+
+    @MockitoBean
+    private com.donggree.roadmap.internal.application.RoadmapCommandService roadmapCommandService;
 
     @MockitoBean
     private com.donggree.curriculum.internal.application.courseclassification.CourseClassificationQueryService

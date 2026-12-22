@@ -49,6 +49,9 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
             + " where t.memberId in :memberIds and t.departmentId is not null")
     java.util.List<Object[]> findDepartmentIdsByMemberIds(@Param("memberIds") java.util.Collection<Long> memberIds);
 
+    @Query("SELECT t.completedSemesters FROM Transcript t WHERE t.memberId = :memberId")
+    Optional<Integer> findCompletedSemestersByMemberId(@Param("memberId") Long memberId);
+
     @Query("SELECT t FROM Transcript t LEFT JOIN FETCH t.courseRecords WHERE t.id = :id")
     Optional<Transcript> findWithCourseRecordsById(@Param("id") Long id);
 
