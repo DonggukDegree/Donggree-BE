@@ -7,6 +7,7 @@ import com.donggree.graduation.RequirementKey;
 import com.donggree.roadmap.internal.application.exception.RoadmapErrorCode;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapReadModel;
 import com.donggree.roadmap.internal.domain.RoadmapPlan;
+import com.donggree.transcript.TranscriptLookupService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,11 +18,16 @@ import org.springframework.stereotype.Component;
 class RoadmapEvaluator {
 
     private final PlannedGraduationService plannedGraduationService;
+    private final TranscriptLookupService transcriptLookupService;
 
     RoadmapReadModel evaluate(Long memberId, RoadmapPlan plan) {
         List<PlannedCourse> courses =
                 plan.courses().stream().map(RoadmapEvaluator::toPlanned).toList();
-        return new RoadmapReadModel(plan, plannedGraduationService.evaluate(memberId, courses));
+        var graduation = plannedGraduationService.evaluate(memberId, courses);
+        int completedSemesters = transcriptLookupService
+                .findCompletedSemestersByMemberId(memberId)
+                .orElse(0);
+        return new RoadmapReadModel(plan, graduation, completedSemesters);
     }
 
     private static PlannedCourse toPlanned(RoadmapPlan.Course course) {

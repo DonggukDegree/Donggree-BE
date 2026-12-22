@@ -6,6 +6,7 @@
             "global :: diagnostics",
             "global :: entity",
             "graduation",
+            "transcript",
             "user",
             "user :: event"
         })

@@ -162,7 +162,8 @@ class RoadmapControllerTest extends RestDocsSupport {
                                 PlannedGraduationView.CodeStatus.OTHER_TYPE,
                                 "학문기초",
                                 List.of("자료구조 이전에 기초프로그래밍을 선이수해야 합니다."))),
-                        false));
+                        false),
+                6);
     }
 
     private static List<FieldDescriptor> plan(String prefix) {
@@ -222,6 +223,7 @@ class RoadmapControllerTest extends RestDocsSupport {
                                         .optional()
                                         .description("OTHER_TYPE일 때 실제 이수구분이나 영역"),
                                 fieldWithPath("result.courseResults[].warnings").description("이 과목 때문에 어긋난 규칙 문구"),
+                                fieldWithPath("result.completedSemesters").description("성적표의 등록 정규학기 수(계절학기 제외)"),
                                 fieldWithPath("result.accuracyWarning")
                                         .description("복수전공 2, 부전공, 편입 등 빠진 요건이 있을 수 있는지 여부")),
                         plan("result.plan."))

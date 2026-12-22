@@ -9,6 +9,7 @@ public record RoadmapResponse(
         Plan plan,
         int earnedCredits,
         int targetCredits,
+        int completedSemesters,
         List<Group> groups,
         List<Check> checks,
         List<CourseResult> courseResults,
@@ -48,6 +49,7 @@ public record RoadmapResponse(
                 plan(source.plan()),
                 graduation.earnedCredits(),
                 graduation.targetCredits(),
+                source.completedSemesters(),
                 graduation.groups().stream().map(RoadmapResponse::group).toList(),
                 graduation.checks().stream()
                         .map(check -> new Check(check.key(), check.name(), check.satisfied()))
