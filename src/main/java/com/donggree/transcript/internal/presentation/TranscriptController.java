@@ -50,6 +50,8 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/users/me/reports")
 @RequiredArgsConstructor
 public class TranscriptController implements TranscriptApi {
+    private static final List<String> REQUIRED_PDF_FIELDS =
+            List.of("학번", "성명", "학적상태", "교육과정 적용년도", "총취득학점", "평점평균", "이수학기");
 
     private final TranscriptQueryService transcriptQueryService;
     private final TranscriptCommandService transcriptCommandService;
@@ -124,13 +126,11 @@ public class TranscriptController implements TranscriptApi {
 
             String pdfStudentId = meta.get("학번");
             String pdfName = meta.get("성명");
-            if (pdfStudentId == null
-                    || pdfName == null
-                    || meta.get("학적상태") == null
-                    || meta.get("교육과정 적용년도") == null
-                    || meta.get("총취득학점") == null
-                    || meta.get("평점평균") == null
-                    || meta.get("이수학기") == null) {
+            List<String> missingFields = REQUIRED_PDF_FIELDS.stream()
+                    .filter(field -> meta.get(field) == null)
+                    .toList();
+            if (!missingFields.isEmpty()) {
+                RequestDiagnostics.pdfMissingFields(memberId, missingFields);
                 throw new GeneralException(TranscriptErrorCode.PDF_PARSING_FAILED);
             }
             RequestDiagnostics.stage("pdf_upload_owner_check");

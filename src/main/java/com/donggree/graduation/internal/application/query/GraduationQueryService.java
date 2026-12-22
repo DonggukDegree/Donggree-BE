@@ -89,7 +89,7 @@ public class GraduationQueryService {
         return new ReportPreviewReadModel(report, details);
     }
 
-    private TranscriptView findTranscript(Long memberId) {
+    TranscriptView findTranscript(Long memberId) {
         return transcriptLookupService
                 .findByMemberId(memberId)
                 .orElseThrow(() -> new GeneralException(GraduationErrorCode.REPORT_NOT_FOUND));
@@ -97,11 +97,18 @@ public class GraduationQueryService {
 
     /** 한 번의 미리보기에서는 세트 선택과 판정을 한 번만 수행해 요약·상세에 같은 결과를 사용한다. */
     private ReportEvaluation evaluateTranscript(TranscriptView transcript) {
+        return evaluateTranscript(transcript, Map.of());
+    }
+
+    /** 계획한 과목은 성적표 원문이 없으므로 담은 요건으로 정한 분류를 함께 받아 같은 경로로 판정한다. */
+    ReportEvaluation evaluateTranscript(
+            TranscriptView transcript, Map<String, CourseClassificationView> plannedClassifications) {
         // 미식별 학과 성적표는 조회·관리만 허용하고 다른 학과의 세트로 대신 판정하지 않는다.
         if (transcript.departmentId() == null) {
             throw reportUnavailable(ReportUnavailableReason.DEPARTMENT_UNRESOLVED);
         }
         Map<String, CourseClassificationView> classifications = buildClassifications(transcript);
+        classifications.putAll(plannedClassifications);
         ResolvedRules resolved = resolveScopedRules(transcript, classifications);
         List<ScopedRules> scopes = resolved.scopes();
         List<GraduationRuleView> rules =
@@ -339,7 +346,7 @@ public class GraduationQueryService {
         return transcript.dualMajorDeclared() || transcript.dualMajor1Id() != null || transcript.dualMajor2Id() != null;
     }
 
-    private record ReportEvaluation(
+    record ReportEvaluation(
             TranscriptView transcript,
             List<GraduationRuleView> rules,
             List<GraduationRuleView> statusRules,

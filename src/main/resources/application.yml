@@ -90,7 +90,9 @@ app:
     site-url: ${SITEMAP_SITE_URL:https://donggree.site}
   # 기능 플래그(global.config.FeatureFlags). 미출시 서비스는 `이름: ${FEATURE_이름:false}`로 추가하고
   # docker-compose.yml environment에도 넘긴다. 로컬·QA에서만 FEATURE_이름=true로 켜고, 출시 PR에서 기본값을 true로 바꾼다.
-  features: {}
+  features:
+    # 수강 로드맵 API(/api/roadmap)
+    roadmap: ${FEATURE_ROADMAP:false}
   # 공용 이미지 저장소(global.storage). disk(기본, 로컬·홈서버 디스크) 또는 r2(Cloudflare R2, 버킷 하나에 용도별 폴더).
   # 이미지 주소는 public-url 뒤에 저장 키(예: club/banners/UUID.webp)를 붙인다. R2는 버킷에 연결한 공개 도메인(https://.../)을 넣는다.
   # 이전 이름(CLUB_IMAGE_*·CLUB_R2_*)도 새 이름이 없을 때 그대로 읽는다.
