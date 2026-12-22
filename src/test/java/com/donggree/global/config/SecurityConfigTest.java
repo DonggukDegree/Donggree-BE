@@ -251,11 +251,12 @@ class SecurityConfigTest {
     @Test
     void 수강_로드맵은_로그인이_필요하다() throws Exception {
         mockMvc.perform(get("/api/roadmap")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/roadmap/recommendations")).andExpect(status().isUnauthorized());
         mockMvc.perform(put("/api/roadmap")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"semesters\":[],\"courses\":[],\"checkedKeys\":[]}"))
                 .andExpect(status().isUnauthorized());
-        verifyNoInteractions(roadmapQueryService, roadmapCommandService);
+        verifyNoInteractions(roadmapQueryService, roadmapCommandService, roadmapRecommendationQueryService);
     }
 
     @Test
@@ -313,6 +314,10 @@ class SecurityConfigTest {
 
     @MockitoBean
     private com.donggree.roadmap.internal.application.RoadmapCommandService roadmapCommandService;
+
+    @MockitoBean
+    private com.donggree.roadmap.internal.application.RoadmapRecommendationQueryService
+            roadmapRecommendationQueryService;
 
     @MockitoBean
     private com.donggree.curriculum.internal.application.courseclassification.CourseClassificationQueryService

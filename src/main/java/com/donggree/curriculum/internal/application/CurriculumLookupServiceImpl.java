@@ -102,6 +102,16 @@ public class CurriculumLookupServiceImpl implements CurriculumLookupService {
     }
 
     @Override
+    public List<Long> findDepartmentIdsWithSameName(Long departmentId) {
+        return departmentRepository
+                .findById(departmentId)
+                .map(department -> departmentRepository.findAllByDepartmentName(department.getDepartmentName()).stream()
+                        .map(Department::getId)
+                        .toList())
+                .orElse(List.of());
+    }
+
+    @Override
     public Map<Long, String> findCollegeNamesByDepartmentIds(List<Long> departmentIds) {
         if (departmentIds.isEmpty()) {
             return new HashMap<>();

@@ -10,6 +10,7 @@ import com.donggree.graduation.PlannedGraduationView;
 import com.donggree.graduation.PlannedGraduationView.Check;
 import com.donggree.graduation.PlannedGraduationView.CodeStatus;
 import com.donggree.graduation.PlannedGraduationView.CourseResult;
+import com.donggree.graduation.PlannedGraduationView.Group;
 import com.donggree.graduation.PlannedGraduationView.Item;
 import com.donggree.graduation.RequirementKey;
 import com.donggree.graduation.RequirementKey.Kind;
@@ -23,6 +24,7 @@ import com.donggree.graduation.internal.domain.rule.RuleConfiguration;
 import com.donggree.transcript.CourseRecordView;
 import com.donggree.transcript.TranscriptView;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -61,7 +63,13 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
         TranscriptView transcript = graduationQueryService.findTranscript(memberId);
         ReportEvaluation current = graduationQueryService.evaluateTranscript(transcript, Map.of());
         List<GraduationRuleView> rules = current.rules();
-        Map<String, CourseClassificationView> registered = registeredClassifications(transcript, rules, courses);
+        Map<String, CourseClassificationView> registered = registeredClassifications(
+                transcript,
+                rules,
+                courses.stream()
+                        .map(PlannedGraduationQueryService::courseCode)
+                        .filter(code -> code != null)
+                        .toList());
         Requirements requirements = assembler.assemble(
                 rules, current.results(), current.context(), EvaluationInputMapper.classifications(registered));
 
@@ -113,13 +121,71 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
                 current.accuracyWarning());
     }
 
+    @Override
+    public Map<String, String> findRequirementKeys(Long memberId, List<CourseCandidate> courses) {
+        TranscriptView transcript = graduationQueryService.findTranscript(memberId);
+        ReportEvaluation current = graduationQueryService.evaluateTranscript(transcript, Map.of());
+        List<GraduationRuleView> rules = current.rules();
+        Map<String, CourseClassificationView> registered = registeredClassifications(
+                transcript,
+                rules,
+                courses.stream().map(CourseCandidate::courseCode).toList());
+        List<Group> groups = assembler
+                .assemble(
+                        rules, current.results(), current.context(), EvaluationInputMapper.classifications(registered))
+                .groups();
+        Map<String, String> representatives = assembler.representativeCodes(rules);
+        Set<String> completed = completedCodes(transcript, representatives);
+
+        Map<String, String> result = new HashMap<>();
+        for (CourseCandidate course : courses) {
+            String code = course.courseCode();
+            String identity = representatives.getOrDefault(code, code);
+            if (completed.contains(identity)) continue;
+            CourseClassificationView classification = registered.get(code);
+            if (classification == null || classification.courseType() == null)
+                classification = GraduationQueryService.inferClassification(course.courseTypeName());
+            String key = requirementKey(identity, classification, groups);
+            if (key != null) result.put(code, key);
+        }
+        return result;
+    }
+
+    /** 남은 필수 과목, 그 과목의 영역을 요구하는 가장 좁은 영역 요건, 이수구분 순으로 찾는다. 없는 이수구분이면 null이다. */
+    private static String requirementKey(String identity, CourseClassificationView classification, List<Group> groups) {
+        for (Group group : groups) {
+            for (Item item : group.items()) {
+                if (item.kind() == Kind.REQUIRED
+                        && RequirementKey.parse(item.key()).detail().equals(identity)) return item.key();
+            }
+        }
+        CourseType courseType = classification.courseType();
+        if (courseType == null) return null;
+        return groups.stream()
+                .filter(group -> group.courseType().equals(courseType.name()))
+                .findFirst()
+                .map(group -> group.items().stream()
+                        .filter(item -> item.kind() == Kind.AREA
+                                && classification.areaName() != null
+                                && item.areaNames().contains(classification.areaName()))
+                        .min(Comparator.comparingInt(item -> item.areaNames().size()))
+                        .map(Item::key)
+                        .orElseGet(() -> RequirementKey.free(courseType).value()))
+                .orElse(null);
+    }
+
+    private static Set<String> completedCodes(TranscriptView transcript, Map<String, String> representatives) {
+        return transcript.courseRecords().stream()
+                .filter(record -> record.passed() && record.courseCode() != null)
+                .map(record -> representatives.getOrDefault(record.courseCode(), record.courseCode()))
+                .collect(Collectors.toSet());
+    }
+
     private Map<String, CourseClassificationView> registeredClassifications(
-            TranscriptView transcript, List<GraduationRuleView> rules, List<PlannedCourse> courses) {
+            TranscriptView transcript, List<GraduationRuleView> rules, List<String> courseCodes) {
         List<String> codes = Stream.of(
                         assembler.requiredCodes(rules).stream(),
-                        courses.stream()
-                                .map(PlannedGraduationQueryService::courseCode)
-                                .filter(code -> code != null),
+                        courseCodes.stream(),
                         transcript.courseRecords().stream()
                                 .map(CourseRecordView::courseCode)
                                 .filter(code -> code != null))
@@ -135,10 +201,7 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
      */
     private static List<ResolvedCourse> resolve(
             TranscriptView transcript, List<PlannedCourse> courses, Map<String, String> representatives) {
-        Set<String> completed = transcript.courseRecords().stream()
-                .filter(record -> record.passed() && record.courseCode() != null)
-                .map(record -> representatives.getOrDefault(record.courseCode(), record.courseCode()))
-                .collect(Collectors.toSet());
+        Set<String> completed = completedCodes(transcript, representatives);
         int lastRecordedSemester = transcript.courseRecords().stream()
                 .mapToInt(record -> semesterOrder(record.semester()))
                 .max()

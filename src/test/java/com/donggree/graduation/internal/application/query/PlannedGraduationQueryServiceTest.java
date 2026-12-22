@@ -15,6 +15,7 @@ import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.graduation.PlannedCourse;
+import com.donggree.graduation.PlannedGraduationService.CourseCandidate;
 import com.donggree.graduation.PlannedGraduationView;
 import com.donggree.graduation.PlannedGraduationView.Check;
 import com.donggree.graduation.PlannedGraduationView.CodeStatus;
@@ -338,6 +339,38 @@ class PlannedGraduationQueryServiceTest {
 
         assertThat(status(evaluate(course("a", "2027-1", "area:COMMON_GENERAL:리더십", "RGC0200", false)), "a"))
                 .isEqualTo(CodeStatus.UNREGISTERED);
+    }
+
+    @Test
+    void 과목마다_담을_요건을_필수_영역_이수구분_순으로_찾고_이수한_과목은_뺀다() {
+        rule(
+                "REQUIRED_COURSE",
+                CourseType.FIRST_MAJOR,
+                "자료구조는 필수 과목입니다.",
+                "{\"courseCodes\":[\"CSE2017\",\"CSC2007\"]}");
+        classify("RGC1050", CourseType.COMMON_GENERAL, "리더십", null, null);
+        classify("RGC1010", CourseType.COMMON_GENERAL, "명작", null, null);
+        transcript(true, false, record("CSE1001", "전공", 3, true), record("CSE1002", "전공", 3, false));
+
+        assertThat(service.findRequirementKeys(
+                        MEMBER_ID,
+                        List.of(
+                                new CourseCandidate("CSC2007", "전공"),
+                                new CourseCandidate("RGC1050", "공교"),
+                                new CourseCandidate("RGC1010", "일교"),
+                                new CourseCandidate("CSE4001", "전공"),
+                                new CourseCandidate("LIB0001", "일교"),
+                                new CourseCandidate("CSE1001", "전공"),
+                                new CourseCandidate("CSE1002", "전공"),
+                                new CourseCandidate("PRI4001", "학기"),
+                                new CourseCandidate("ETC0001", "기타"))))
+                .containsOnly(
+                        Map.entry("CSC2007", "required:FIRST_MAJOR:CSE2017"),
+                        Map.entry("RGC1050", "area:COMMON_GENERAL:리더십"),
+                        Map.entry("RGC1010", "free:COMMON_GENERAL"),
+                        Map.entry("CSE4001", MAJOR),
+                        Map.entry("LIB0001", "free:LIBERAL_ARTS"),
+                        Map.entry("CSE1002", MAJOR));
     }
 
     @Test
