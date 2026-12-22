@@ -23,7 +23,9 @@ import com.donggree.graduation.PlannedGraduationView;
 import com.donggree.graduation.RequirementKey;
 import com.donggree.roadmap.internal.application.RoadmapCommandService;
 import com.donggree.roadmap.internal.application.RoadmapQueryService;
+import com.donggree.roadmap.internal.application.RoadmapRecommendationQueryService;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapReadModel;
+import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations;
 import com.donggree.roadmap.internal.domain.RoadmapPlan;
 import com.donggree.user.UserLookupService;
 import com.donggree.user.internal.application.exception.UserErrorCode;
@@ -52,11 +54,13 @@ class RoadmapControllerTest extends RestDocsSupport {
 
     private final RoadmapQueryService queryService = mock(RoadmapQueryService.class);
     private final RoadmapCommandService commandService = mock(RoadmapCommandService.class);
+    private final RoadmapRecommendationQueryService recommendationQueryService =
+            mock(RoadmapRecommendationQueryService.class);
     private final UserLookupService userLookupService = mock(UserLookupService.class);
 
     @Override
     protected Object initController() {
-        return new RoadmapController(queryService, commandService, userLookupService);
+        return new RoadmapController(queryService, commandService, recommendationQueryService, userLookupService);
     }
 
     @Override
@@ -129,7 +133,44 @@ class RoadmapControllerTest extends RestDocsSupport {
                         .content(BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("USER403_2"));
-        verifyNoInteractions(queryService, commandService);
+        mockMvc.perform(get("/api/roadmap/recommendations")).andExpect(status().isForbidden());
+        verifyNoInteractions(queryService, commandService, recommendationQueryService);
+    }
+
+    @Test
+    void 학기별_추천_과목을_인원수_없이_조회한다() throws Exception {
+        given(recommendationQueryService.getRecommendations(MEMBER_ID))
+                .willReturn(new RoadmapRecommendations(
+                        "컴퓨터공학전공",
+                        7,
+                        List.of(new RoadmapRecommendations.Semester(
+                                7,
+                                List.of(new RoadmapRecommendations.Course(
+                                        "CSC4018", "종합설계1", 3, "required:FIRST_MAJOR:CSC4018"))))));
+
+        // 응답에 문서에 없는 항목이 생기면 실패하므로 인원수나 성적이 섞여 나가지 않는다.
+        mockMvc.perform(get("/api/roadmap/recommendations"))
+                .andExpect(status().isOk())
+                .andDo(document(
+                        "roadmap-recommendations",
+                        responseFields(
+                                fieldWithPath("isSuccess").description("요청 성공 여부"),
+                                fieldWithPath("code").description("응답 코드"),
+                                fieldWithPath("message").description("응답 메시지"),
+                                fieldWithPath("result.departmentName")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("학과명. 알 수 없으면 null"),
+                                fieldWithPath("result.nextSemesterNumber").description("다음에 등록할 정규학기의 순서(1부터)"),
+                                fieldWithPath("result.semesters[].number").description("몇 번째 정규학기인지"),
+                                fieldWithPath("result.semesters[].courses[].courseCode")
+                                        .description("학수번호"),
+                                fieldWithPath("result.semesters[].courses[].name")
+                                        .description("과목명"),
+                                fieldWithPath("result.semesters[].courses[].credits")
+                                        .description("학점"),
+                                fieldWithPath("result.semesters[].courses[].requirementKey")
+                                        .description("이 과목을 담을 졸업 요건 키"))));
     }
 
     private static RoadmapPlan plan() {

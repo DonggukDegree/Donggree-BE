@@ -5,6 +5,7 @@
             "global :: auth",
             "global :: diagnostics",
             "global :: entity",
+            "curriculum",
             "graduation",
             "transcript",
             "user",

@@ -5,6 +5,8 @@ import com.donggree.global.apiPayload.code.GeneralSuccessCode;
 import com.donggree.global.auth.LoginMemberId;
 import com.donggree.roadmap.internal.application.RoadmapCommandService;
 import com.donggree.roadmap.internal.application.RoadmapQueryService;
+import com.donggree.roadmap.internal.application.RoadmapRecommendationQueryService;
+import com.donggree.roadmap.internal.presentation.dto.RoadmapRecommendationResponse;
 import com.donggree.roadmap.internal.presentation.dto.RoadmapResponse;
 import com.donggree.roadmap.internal.presentation.dto.RoadmapSaveRequest;
 import com.donggree.roadmap.internal.presentation.swagger.RoadmapApi;
@@ -30,6 +32,7 @@ public class RoadmapController implements RoadmapApi {
 
     private final RoadmapQueryService queryService;
     private final RoadmapCommandService commandService;
+    private final RoadmapRecommendationQueryService recommendationQueryService;
     private final UserLookupService userLookupService;
 
     @Override
@@ -46,5 +49,14 @@ public class RoadmapController implements RoadmapApi {
         userLookupService.requireDonggukStudent(memberId);
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK, RoadmapResponse.from(commandService.save(memberId, request.toPlan())));
+    }
+
+    @Override
+    @GetMapping("/recommendations")
+    public ApiResponse<RoadmapRecommendationResponse> getRecommendations(@LoginMemberId Long memberId) {
+        userLookupService.requireDonggukStudent(memberId);
+        return ApiResponse.onSuccess(
+                GeneralSuccessCode.OK,
+                RoadmapRecommendationResponse.from(recommendationQueryService.getRecommendations(memberId)));
     }
 }
