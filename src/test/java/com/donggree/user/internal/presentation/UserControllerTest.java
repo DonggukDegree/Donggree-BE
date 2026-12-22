@@ -60,7 +60,7 @@ class UserControllerTest extends RestDocsSupport {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList()));
 
-        OnboardingRequest request = new OnboardingRequest(MemberType.STUDENT, "2023123456", "하승연");
+        OnboardingRequest request = new OnboardingRequest(MemberType.STUDENT, "2023123456", "하승연", null);
 
         mockMvc.perform(post("/api/users/me/onboarding")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -78,7 +78,11 @@ class UserControllerTest extends RestDocsSupport {
                                         .optional()
                                         .description(
                                                 "학번(10자 이하). STUDENT면 필수(없으면 400 USER400_2), STAFF·EXTERNAL이면 무시하고 저장하지 않음"),
-                                fieldWithPath("name").description("이름")),
+                                fieldWithPath("name").description("이름"),
+                                fieldWithPath("staffDepartment")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("담당 학과(100자 이하, 자유 입력). STAFF만 저장하고 다른 유형이면 무시")),
                         responseFields(
                                 fieldWithPath("isSuccess").description("요청 성공 여부"),
                                 fieldWithPath("code").description("응답 코드"),
@@ -86,7 +90,7 @@ class UserControllerTest extends RestDocsSupport {
                                 fieldWithPath("result").description("없음"))));
 
         Mockito.verify(userCommandService)
-                .completeOnboarding(memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연"));
+                .completeOnboarding(memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연", null));
     }
 
     @Test
@@ -104,15 +108,32 @@ class UserControllerTest extends RestDocsSupport {
     }
 
     @Test
-    void 교직원은_학번_없이_온보딩_요청을_보낼_수_있다() throws Exception {
+    void 담당_학과가_100자를_넘으면_온보딩_검증에_실패한다() throws Exception {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(1L, null, Collections.emptyList()));
 
         mockMvc.perform(post("/api/users/me/onboarding")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memberType\":\"STAFF\",\"studentId\":null,\"name\":\"김교수\"}"))
+                        .content("{\"memberType\":\"STAFF\",\"name\":\"김교수\",\"staffDepartment\":\"" + "가".repeat(101)
+                                + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.staffDepartment").exists());
+        Mockito.verifyNoInteractions(userCommandService);
+    }
+
+    @Test
+    void 교직원은_학번_없이_온보딩_요청을_보낼_수_있다() throws Exception {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(1L, null, Collections.emptyList()));
+
+        mockMvc.perform(
+                        post("/api/users/me/onboarding")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"memberType\":\"STAFF\",\"studentId\":null,\"name\":\"김교수\",\"staffDepartment\":\"컴퓨터·AI학부\"}"))
                 .andExpect(status().isOk());
-        Mockito.verify(userCommandService).completeOnboarding(1L, new OnboardingCommand(MemberType.STAFF, null, "김교수"));
+        Mockito.verify(userCommandService)
+                .completeOnboarding(1L, new OnboardingCommand(MemberType.STAFF, null, "김교수", "컴퓨터·AI학부"));
     }
 
     @Test
@@ -161,9 +182,10 @@ class UserControllerTest extends RestDocsSupport {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList()));
 
-        UserInfoUpdateRequest request = new UserInfoUpdateRequest("2023123456", "하승연", "동동이", null);
+        UserInfoUpdateRequest request = new UserInfoUpdateRequest("2023123456", "하승연", "동동이", null, null);
 
-        given(userCommandService.updateUserInfo(memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이")))
+        given(userCommandService.updateUserInfo(
+                        memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null)))
                 .willReturn(new UserInfoReadModel("2023123456", "하승연", "동동이", false, true, Role.STUDENT, false, true));
 
         mockMvc.perform(patch("/api/users/me")
@@ -190,7 +212,11 @@ class UserControllerTest extends RestDocsSupport {
                                         .optional()
                                         .type(JsonFieldType.STRING)
                                         .description("바꿀 회원 유형(STUDENT·STAFF·EXTERNAL). null이거나 지금과 같으면 유지."
-                                                + " 외부인만 STUDENT 또는 STAFF(승인 대기)로 바꿀 수 있고, 그 밖의 변경은 409(USER409_5)")),
+                                                + " 외부인만 STUDENT 또는 STAFF(승인 대기)로 바꿀 수 있고, 그 밖의 변경은 409(USER409_5)"),
+                                fieldWithPath("staffDepartment")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("담당 학과(100자 이하). 외부인이 STAFF로 바꿀 때만 저장하고 그 밖에는 무시")),
                         responseFields(
                                 fieldWithPath("isSuccess").description("요청 성공 여부"),
                                 fieldWithPath("code").description("응답 코드"),

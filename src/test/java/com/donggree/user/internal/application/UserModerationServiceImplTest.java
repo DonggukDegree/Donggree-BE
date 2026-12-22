@@ -176,11 +176,13 @@ class UserModerationServiceImplTest {
         ReflectionTestUtils.setField(staff, "id", 8L);
         staff.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
         staff.approveStaff(LocalDateTime.now());
+        staff.assignStaffDepartment("법학과");
         given(memberRepository.findAllById(java.util.List.of(8L))).willReturn(java.util.List.of(staff));
 
         var profile = service.findAdminProfiles(java.util.List.of(8L)).get(8L);
 
         assertThat(profile.role()).isEqualTo("STAFF");
+        assertThat(profile.staffDepartment()).isEqualTo("법학과");
         assertThat(profile.staffApproved()).isTrue();
         assertThat(profile.studentId()).isNull();
         assertThat(profile.schoolEmailVerified()).isFalse();

@@ -276,6 +276,22 @@ class MemberTest {
     }
 
     @Test
+    void 담당_학과는_교직원만_100자까지_저장하고_비어_있으면_없는_값으로_둔다() {
+        Member staff = createMember();
+        staff.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
+        Member student = createMember();
+        student.completeOnboarding(MemberType.STUDENT, "2023123456", "하승연", LocalDateTime.now());
+
+        staff.assignStaffDepartment(" " + "가".repeat(100) + " ");
+        assertThat(staff.getStaffDepartment()).isEqualTo("가".repeat(100));
+        assertThatThrownBy(() -> staff.assignStaffDepartment("가".repeat(101)))
+                .isInstanceOf(IllegalArgumentException.class);
+        staff.assignStaffDepartment("  ");
+        assertThat(staff.getStaffDepartment()).isNull();
+        assertThatThrownBy(() -> student.assignStaffDepartment("법학과")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void 승인_대기_교직원만_승인할_수_있다() {
         Member staff = createMember();
         staff.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
@@ -294,6 +310,7 @@ class MemberTest {
     void 탈퇴하면_회원_유형_온보딩_교직원_승인이_초기화되고_관리자_지정은_유지된다() {
         Member staff = createMember();
         staff.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
+        staff.assignStaffDepartment("법학과");
         staff.approveStaff(LocalDateTime.now());
         Member admin = createMember();
         org.springframework.test.util.ReflectionTestUtils.setField(admin, "role", Role.SUPER_ADMIN);
@@ -305,6 +322,7 @@ class MemberTest {
         assertThat(staff.getRole()).isEqualTo(Role.STUDENT);
         assertThat(staff.hasCompletedOnboarding()).isFalse();
         assertThat(staff.getStaffApprovedAt()).isNull();
+        assertThat(staff.getStaffDepartment()).isNull();
         assertThat(admin.getRole()).isEqualTo(Role.SUPER_ADMIN);
         assertThat(admin.hasCompletedOnboarding()).isFalse();
     }
