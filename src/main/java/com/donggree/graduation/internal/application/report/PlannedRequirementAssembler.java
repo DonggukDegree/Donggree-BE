@@ -13,6 +13,7 @@ import com.donggree.graduation.internal.domain.evaluation.CourseClassification;
 import com.donggree.graduation.internal.domain.evaluation.EvaluationContext;
 import com.donggree.graduation.internal.domain.rule.RuleConfiguration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -127,6 +128,19 @@ public class PlannedRequirementAssembler {
                 .toList();
     }
 
+    /**
+     * 동일유사 학수번호를 요건 키에 쓰는 대표 번호로 잇는다. 한 과목을 지정한 필수 규칙의 번호 목록에서만 만든다.
+     * 여기에 없는 번호는 그 번호 자체가 대표다.
+     */
+    public Map<String, String> representativeCodes(List<GraduationRuleView> rules) {
+        Map<String, String> result = new HashMap<>();
+        for (GraduationRuleView rule : rules) {
+            List<String> codes = requiredCourseCodes(rule);
+            codes.forEach(code -> result.putIfAbsent(code, codes.getFirst()));
+        }
+        return Map.copyOf(result);
+    }
+
     /** 규칙이 직접 가리키는 학수번호와 접두 패턴. 등록 분류가 없는 전공 과목도 규칙에 있으면 확인된 번호로 본다. */
     public List<String> mentionedCodes(List<GraduationRuleView> rules) {
         Set<String> codes = new HashSet<>();
@@ -212,13 +226,8 @@ public class PlannedRequirementAssembler {
     /** 한 과목(동일유사 과목 포함)을 지정한 규칙만 담을 수 있다. 과목 조합 중 고르는 규칙은 직접 확인한다. */
     private RequiredCourse requiredCourse(
             GraduationRuleView rule, Set<CourseType> types, Map<String, CourseClassification> classifications) {
-        if (!types.contains(rule.courseType())
-                || !(inputMapper.rule(rule).configuration() instanceof RuleConfiguration.RequiredCourse settings)
-                || settings.requiredCourseSets() != null
-                || settings.courseCodes() == null) return null;
-        List<String> codes = settings.courseCodes().stream()
-                .filter(code -> code != null && !isPattern(code))
-                .toList();
+        if (!types.contains(rule.courseType())) return null;
+        List<String> codes = requiredCourseCodes(rule);
         if (codes.isEmpty()) return null;
         String areaName = codes.stream()
                 .map(classifications::get)
@@ -234,6 +243,15 @@ public class PlannedRequirementAssembler {
                 codes.getFirst(),
                 GraduationAreaDetailAssembler.extractCourseTitle(rule.ruleName()),
                 areaName);
+    }
+
+    private List<String> requiredCourseCodes(GraduationRuleView rule) {
+        if (!(inputMapper.rule(rule).configuration() instanceof RuleConfiguration.RequiredCourse settings)
+                || settings.requiredCourseSets() != null
+                || settings.courseCodes() == null) return List.of();
+        return settings.courseCodes().stream()
+                .filter(code -> code != null && !isPattern(code))
+                .toList();
     }
 
     private Item areaItem(GraduationRuleView rule, Set<CourseType> types, EvaluationContext context) {

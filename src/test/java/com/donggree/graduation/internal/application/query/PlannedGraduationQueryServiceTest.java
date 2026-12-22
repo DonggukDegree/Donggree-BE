@@ -281,6 +281,66 @@ class PlannedGraduationQueryServiceTest {
     }
 
     @Test
+    void 성적표에_반영된_학기에_담은_과목은_학수번호가_없어도_다시_세지_않는다() {
+        transcript(true, false, new CourseRecordView("2026-겨울", "CSE1001", "전공", null, "과목", 3, true, false));
+
+        PlannedGraduationView view = evaluate(
+                course("past", "2026-2", MAJOR, null, true),
+                course("same", "2026-동", MAJOR, null, true),
+                course("next", "2027-1", MAJOR, null, true));
+
+        assertThat(status(view, "past")).isEqualTo(CodeStatus.SEMESTER_COMPLETED);
+        assertThat(status(view, "same")).isEqualTo(CodeStatus.SEMESTER_COMPLETED);
+        assertThat(status(view, "next")).isEqualTo(CodeStatus.NONE);
+    }
+
+    @Test
+    void 같은_과목을_먼저_다른_요건에_담았어도_필수로_담은_쪽을_센다() {
+        transcript(true);
+
+        PlannedGraduationView view = evaluate(
+                course("free", "2027-1", "free:COMMON_GENERAL", "RGC1080", false),
+                course("required", "2027-2", EAS1, null, false));
+
+        assertThat(status(view, "free")).isEqualTo(CodeStatus.DUPLICATED);
+        assertThat(status(view, "required")).isEqualTo(CodeStatus.CONFIRMED);
+        assertThat(view.courses()).extracting(CourseResult::id).containsExactly("free", "required");
+    }
+
+    @Test
+    void 필수_규칙의_동일유사_학수번호는_같은_과목으로_본다() {
+        rule(
+                "REQUIRED_COURSE",
+                CourseType.FIRST_MAJOR,
+                "자료구조는 필수 과목입니다.",
+                "{\"courseCodes\":[\"CSC2007\",\"CSE2017\"]}");
+        String required = "required:FIRST_MAJOR:CSC2007";
+        transcript(true);
+
+        assertThat(status(evaluate(course("a", "2027-1", MAJOR, "CSE2017", false)), "a"))
+                .isEqualTo(CodeStatus.REQUIRED_COURSE);
+        assertThat(status(
+                        evaluate(
+                                course("a", "2027-1", MAJOR, "CSE2017", false),
+                                course("b", "2027-2", required, null, false)),
+                        "a"))
+                .isEqualTo(CodeStatus.DUPLICATED);
+
+        transcript(true, false, record("CSE2017", "전공", 3, true));
+        assertThat(status(evaluate(course("b", "2027-1", required, null, false)), "b"))
+                .isEqualTo(CodeStatus.COMPLETED);
+    }
+
+    @Test
+    void 등록_분류에_영역이_없으면_영역_요건으로_확인하지_않는다() {
+        classify("RGC0200", CourseType.COMMON_GENERAL, null, null, null);
+        transcript(true);
+
+        assertThat(status(evaluate(course("a", "2027-1", "area:COMMON_GENERAL:리더십", "RGC0200", false)), "a"))
+                .isEqualTo(CodeStatus.UNREGISTERED);
+    }
+
+    @Test
     void 성적표가_없으면_학업_리포트와_같은_404다() {
         given(transcripts.findByMemberId(MEMBER_ID)).willReturn(Optional.empty());
 

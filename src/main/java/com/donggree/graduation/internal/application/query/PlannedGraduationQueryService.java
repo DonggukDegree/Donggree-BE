@@ -29,6 +29,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -63,7 +65,8 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
         Requirements requirements = assembler.assemble(
                 rules, current.results(), current.context(), EvaluationInputMapper.classifications(registered));
 
-        List<ResolvedCourse> resolved = resolve(transcript, courses);
+        Map<String, String> representatives = assembler.representativeCodes(rules);
+        List<ResolvedCourse> resolved = resolve(transcript, courses, representatives);
         List<ResolvedCourse> counted =
                 resolved.stream().filter(ResolvedCourse::counted).toList();
         ReportEvaluation planned = graduationQueryService.evaluateTranscript(
@@ -87,7 +90,8 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
         List<CourseResult> results = resolved.stream()
                 .map(course -> new CourseResult(
                         course.source().id(),
-                        codeStatus(course, registered, requiredCodes, mentionedCodes, planned.context()),
+                        codeStatus(
+                                course, registered, representatives, requiredCodes, mentionedCodes, planned.context()),
                         classifiedAs(course, registered),
                         warnings(course, brokenRules, registered, planned.context())))
                 .toList();
@@ -125,23 +129,52 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
         return curriculumLookupService.findCourseClassifications(codes, transcript.admissionYear());
     }
 
-    /** 이미 이수했거나 계획에 두 번 담은 과목은 학점과 판정에 한 번만 반영한다. */
-    private static List<ResolvedCourse> resolve(TranscriptView transcript, List<PlannedCourse> courses) {
-        Set<String> completed = new HashSet<>();
-        transcript.courseRecords().stream()
+    /**
+     * 이미 이수했거나, 성적표에 반영된 학기에 담았거나, 계획에 두 번 담은 과목은 학점과 판정에 더하지 않는다.
+     * 같은 과목을 필수와 다른 요건에 모두 담으면 필수 쪽을 센다.
+     */
+    private static List<ResolvedCourse> resolve(
+            TranscriptView transcript, List<PlannedCourse> courses, Map<String, String> representatives) {
+        Set<String> completed = transcript.courseRecords().stream()
                 .filter(record -> record.passed() && record.courseCode() != null)
-                .forEach(record -> completed.add(record.courseCode()));
+                .map(record -> representatives.getOrDefault(record.courseCode(), record.courseCode()))
+                .collect(Collectors.toSet());
+        int lastRecordedSemester = transcript.courseRecords().stream()
+                .mapToInt(record -> semesterOrder(record.semester()))
+                .max()
+                .orElse(0);
+        Map<Integer, ResolvedCourse> result = new TreeMap<>();
         Set<String> plannedCodes = new HashSet<>();
-        List<ResolvedCourse> result = new ArrayList<>();
-        for (int index = 0; index < courses.size(); index++) {
-            PlannedCourse course = courses.get(index);
-            String code = courseCode(course);
-            CodeStatus excluded = null;
-            if (code != null && completed.contains(code)) excluded = CodeStatus.COMPLETED;
-            else if (code != null && !plannedCodes.add(code)) excluded = CodeStatus.DUPLICATED;
-            result.add(new ResolvedCourse(course, code, code == null ? PLANNED_CODE_PREFIX + index : code, excluded));
+        for (boolean required : List.of(true, false)) {
+            for (int index = 0; index < courses.size(); index++) {
+                PlannedCourse course = courses.get(index);
+                if ((course.requirement().kind() == Kind.REQUIRED) != required) continue;
+                String code = courseCode(course);
+                String identity = code == null ? null : representatives.getOrDefault(code, code);
+                CodeStatus excluded = null;
+                if (identity != null && completed.contains(identity)) excluded = CodeStatus.COMPLETED;
+                else if (semesterOrder(course.semester()) <= lastRecordedSemester)
+                    excluded = CodeStatus.SEMESTER_COMPLETED;
+                else if (identity != null && !plannedCodes.add(identity)) excluded = CodeStatus.DUPLICATED;
+                String evaluationCode = code == null ? PLANNED_CODE_PREFIX + index : code;
+                result.put(index, new ResolvedCourse(course, code, evaluationCode, excluded));
+            }
         }
-        return result;
+        return List.copyOf(result.values());
+    }
+
+    /** 1학기, 여름, 2학기, 겨울 순서. 학기를 알 수 없는 기록(공통 등)은 0이다. */
+    private static int semesterOrder(String semester) {
+        if (semester == null || !semester.matches("\\d{4}-.+")) return 0;
+        int term =
+                switch (semester.substring(5)) {
+                    case "1" -> 1;
+                    case "하", "여름" -> 2;
+                    case "2" -> 3;
+                    case "동", "겨울" -> 4;
+                    default -> 0;
+                };
+        return term == 0 ? 0 : Integer.parseInt(semester.substring(0, 4)) * 10 + term;
     }
 
     private static String courseCode(PlannedCourse course) {
@@ -233,16 +266,22 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
     private static CodeStatus codeStatus(
             ResolvedCourse course,
             Map<String, CourseClassificationView> registered,
+            Map<String, String> representatives,
             Set<String> requiredCodes,
             List<String> mentionedCodes,
             EvaluationContext context) {
         if (course.excluded() != null) return course.excluded();
         if (course.courseCode() == null) return CodeStatus.NONE;
         if (course.source().requirement().kind() == Kind.REQUIRED) return CodeStatus.CONFIRMED;
-        if (requiredCodes.contains(course.courseCode())) return CodeStatus.REQUIRED_COURSE;
+        if (requiredCodes.contains(representatives.getOrDefault(course.courseCode(), course.courseCode())))
+            return CodeStatus.REQUIRED_COURSE;
         if (classifiedAs(course, registered) != null) return CodeStatus.OTHER_TYPE;
-        boolean known = registered.containsKey(course.courseCode())
-                || context.codeMatchesAny(course.courseCode(), mentionedCodes);
+        // 영역 요건에 담았는데 등록 분류에 영역이 없으면 그 영역으로 확인된 것이 아니다.
+        CourseClassificationView classification = registered.get(course.courseCode());
+        if (classification != null
+                && classification.areaName() == null
+                && course.source().requirement().kind() == Kind.AREA) return CodeStatus.UNREGISTERED;
+        boolean known = classification != null || context.codeMatchesAny(course.courseCode(), mentionedCodes);
         return known ? CodeStatus.CONFIRMED : CodeStatus.UNREGISTERED;
     }
 

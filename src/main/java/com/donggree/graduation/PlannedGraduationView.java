@@ -50,6 +50,8 @@ public record PlannedGraduationView(
         REQUIRED_COURSE,
         /** 이미 이수한 과목. 학점을 다시 더하지 않는다. */
         COMPLETED,
+        /** 성적표에 이미 반영된 학기에 담은 과목. 실제 결과가 성적표에 있으므로 계획은 세지 않는다. */
+        SEMESTER_COMPLETED,
         /** 계획에 먼저 담은 과목과 같음. 학점을 다시 더하지 않는다. */
         DUPLICATED
     }

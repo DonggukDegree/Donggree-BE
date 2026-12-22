@@ -216,7 +216,7 @@ class RoadmapControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.courseResults[].id").description("과목 식별자"),
                                 fieldWithPath("result.courseResults[].codeStatus")
                                         .description(
-                                                "NONE, CONFIRMED, UNREGISTERED, OTHER_TYPE, REQUIRED_COURSE, COMPLETED, DUPLICATED"),
+                                                "NONE, CONFIRMED, UNREGISTERED, OTHER_TYPE, REQUIRED_COURSE, COMPLETED, SEMESTER_COMPLETED, DUPLICATED"),
                                 fieldWithPath("result.courseResults[].classifiedAs")
                                         .type(JsonFieldType.STRING)
                                         .optional()
