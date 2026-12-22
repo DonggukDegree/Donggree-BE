@@ -13,6 +13,7 @@ import com.donggree.graduation.PlannedGraduationService;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations.Course;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations.Semester;
+import com.donggree.transcript.CourseRecordView;
 import com.donggree.transcript.CourseTrendLookupService;
 import com.donggree.transcript.CourseTrendView;
 import com.donggree.transcript.TranscriptLookupService;
@@ -74,6 +75,20 @@ class RoadmapRecommendationQueryServiceTest {
     }
 
     @Test
+    void 학수번호가_바뀌었어도_이름이_같은_과목을_이수했으면_뺀다() {
+        TranscriptView transcript = student(6, false);
+        given(transcript.courseRecords())
+                .willReturn(List.of(
+                        new CourseRecordView("2024-1", "CSE4001", "전공", null, "과목CSC4001<영어>", 3, true, false),
+                        new CourseRecordView("2024-1", "CSE4002", "전공", null, "과목 CSC4002", 3, false, false)));
+        departmentTrends(7, trend(7, "CSC4001"), trend(7, "CSC4002"));
+        keys(Map.of("CSC4001", MAJOR, "CSC4002", MAJOR));
+
+        assertThat(service.getRecommendations(MEMBER_ID).semesters())
+                .containsExactly(new Semester(7, List.of(course("CSC4002", MAJOR))));
+    }
+
+    @Test
     void 편입생은_3학년부터_센_학기로_찾고_기록이_없어도_학과명은_준다() {
         student(1, true);
         departmentTrends(6);
@@ -111,13 +126,14 @@ class RoadmapRecommendationQueryServiceTest {
         verifyNoInteractions(trends, graduation);
     }
 
-    private void student(int completedSemesters, boolean transfer) {
+    private TranscriptView student(int completedSemesters, boolean transfer) {
         TranscriptView transcript = mock(TranscriptView.class);
         given(transcript.departmentId()).willReturn(DEPARTMENT_ID);
         given(transcript.transfer()).willReturn(transfer);
         given(transcripts.findByMemberId(MEMBER_ID)).willReturn(Optional.of(transcript));
         given(transcripts.findCompletedSemestersByMemberId(MEMBER_ID)).willReturn(Optional.of(completedSemesters));
         given(curriculum.findDepartmentNamesByIds(List.of(DEPARTMENT_ID))).willReturn(Map.of(DEPARTMENT_ID, "컴퓨터공학전공"));
+        return transcript;
     }
 
     private void departmentTrends(int from, CourseTrendView... rows) {

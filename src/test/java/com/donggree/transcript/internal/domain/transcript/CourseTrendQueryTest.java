@@ -1,7 +1,9 @@
 package com.donggree.transcript.internal.domain.transcript;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
 
+import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.global.config.QueryDslConfig;
 import com.donggree.transcript.CourseTrendView;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @DataJpaTest
 @Import({JpaAuditingConfig.class, QueryDslConfig.class, CourseTrendLookupServiceImpl.class})
@@ -24,6 +27,9 @@ class CourseTrendQueryTest {
 
     @Autowired
     private CourseTrendLookupServiceImpl service;
+
+    @MockitoBean
+    private CurriculumLookupService curriculumLookupService;
 
     @Autowired
     private EntityManager entityManager;
@@ -122,6 +128,68 @@ class CourseTrendQueryTest {
         }
 
         assertThat(department(1)).containsExactly(new CourseTrendView(1, "CSE1001", "과목 2025-1", "전공", 3));
+    }
+
+    @Test
+    void 전공_과목이_대부분_겹치는_개편_학과를_합치고_학수번호가_바뀐_과목을_함께_센다() {
+        majors(DEPARTMENT, "CSC", 10);
+        majors(OTHER_DEPARTMENT, "CSE", 10);
+
+        assertThat(department(1))
+                .hasSize(10)
+                .extracting(CourseTrendView::courseCode)
+                .allMatch(code -> code.startsWith("CSC"));
+    }
+
+    @Test
+    void 겹치는_비율이_낮거나_겹치는_과목이_적은_학과는_합치지_않는다() {
+        majors(DEPARTMENT, "CSC", 9);
+        majors(OTHER_DEPARTMENT, "CSE", 9);
+        assertThat(department(1)).isEmpty();
+
+        for (int i = 0; i < 2; i++) {
+            long mine = student(DEPARTMENT);
+            long other = student(OTHER_DEPARTMENT);
+            named(mine, "2024-1", "CSC1", "겹치는 과목");
+            named(other, "2024-1", "CSE1", "겹치는 과목");
+            for (int n = 0; n < 2; n++) {
+                named(mine, "2024-1", "CSC5" + n, "우리 과목" + n);
+                named(other, "2024-1", "CSE6" + n, "다른 과목" + n);
+            }
+        }
+        assertThat(department(1)).isEmpty();
+    }
+
+    @Test
+    void 이름이_같은_학과는_겹치는_과목이_적어도_합친다() {
+        given(curriculumLookupService.findDepartmentIdsWithSameName(DEPARTMENT))
+                .willReturn(List.of(DEPARTMENT, OTHER_DEPARTMENT));
+        take(student(DEPARTMENT), "2024-1", "CSE1001", "전공");
+        take(student(OTHER_DEPARTMENT), "2024-1", "CSE1001", "전공");
+        anonymous(OTHER_DEPARTMENT, "2024-1", "CSE1001");
+
+        assertThat(department(1)).extracting(CourseTrendView::courseCode).containsExactly("CSE1001");
+    }
+
+    /** 두 명이 같은 전공 과목을 듣는다. 한 학과만으로는 세 명이 되지 않는다. */
+    private void majors(long department, String prefix, int count) {
+        for (int i = 0; i < 2; i++) {
+            long id = student(department);
+            for (int n = 0; n < count; n++)
+                named(id, "2024-1", prefix + (2000 + n), "전공 과목" + n + (i == 0 ? "" : "<영어>"));
+        }
+    }
+
+    private void named(long transcriptId, String semester, String code, String name) {
+        entityManager
+                .createNativeQuery("INSERT INTO course_record(course_code, course_name, course_type_name, credits,"
+                        + " grade, is_retake, semester, transcript_id)"
+                        + " VALUES (:code, :name, '전공', 3, 'A0', false, :semester, :id)")
+                .setParameter("code", code)
+                .setParameter("name", name)
+                .setParameter("semester", semester)
+                .setParameter("id", transcriptId)
+                .executeUpdate();
     }
 
     private List<CourseTrendView> department(int from) {

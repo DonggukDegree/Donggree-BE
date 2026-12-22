@@ -64,11 +64,15 @@ public class RoadmapRecommendationQueryService {
                 .toList();
         Map<String, String> requirementKeys =
                 candidates.isEmpty() ? Map.of() : plannedGraduationService.findRequirementKeys(memberId, candidates);
+        Set<String> completedNames = transcript.courseRecords().stream()
+                .filter(record -> record.passed() && record.courseName() != null)
+                .map(record -> normalizeName(record.courseName()))
+                .collect(Collectors.toSet());
         List<Semester> semesters = trends.stream()
                 .collect(Collectors.groupingBy(CourseTrendView::semesterNumber, TreeMap::new, Collectors.toList()))
                 .entrySet()
                 .stream()
-                .map(entry -> new Semester(entry.getKey(), courses(entry.getValue(), requirementKeys)))
+                .map(entry -> new Semester(entry.getKey(), courses(entry.getValue(), requirementKeys, completedNames)))
                 .toList();
         return new RoadmapRecommendations(
                 curriculumLookupService
@@ -78,13 +82,20 @@ public class RoadmapRecommendationQueryService {
                 semesters);
     }
 
+    /** 학과 개편으로 학수번호가 바뀐 과목도 이미 들은 과목으로 알아보도록 이름으로 비교한다. */
+    private static String normalizeName(String courseName) {
+        return courseName.replace("<영어>", "").replaceAll("\\s", "");
+    }
+
     /** 동일유사 학수번호는 같은 필수 요건에 이어지므로 가장 많이 들은 번호 하나만 남긴다. */
-    private static List<Course> courses(List<CourseTrendView> trends, Map<String, String> requirementKeys) {
+    private static List<Course> courses(
+            List<CourseTrendView> trends, Map<String, String> requirementKeys, Set<String> completedNames) {
         List<Course> result = new ArrayList<>();
         Set<String> required = new HashSet<>();
         for (CourseTrendView trend : trends) {
             String key = requirementKeys.get(trend.courseCode());
             if (key == null || result.size() == MAX_COURSES_PER_SEMESTER) continue;
+            if (completedNames.contains(normalizeName(trend.courseName()))) continue;
             if (RequirementKey.parse(key).kind() == RequirementKey.Kind.REQUIRED && !required.add(key)) continue;
             result.add(new Course(trend.courseCode(), trend.courseName(), trend.credits(), key));
         }
