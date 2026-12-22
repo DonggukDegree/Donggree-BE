@@ -32,7 +32,7 @@ public class UserCommandService {
 
     /**
      * 온보딩을 완료하고 회원 유형·학번·이름을 설정한다.
-     * 학생은 학번이 필수이고, 교직원·외부인은 학번을 저장하지 않는다. 교직원은 승인 대기로 시작하며 커밋 뒤 운영 알림을 보낸다.
+     * 학생은 학번이 필수이고, 교직원·외부인은 학번을 저장하지 않는다. 교직원은 담당 학과를 함께 저장하고 승인 대기로 시작하며 커밋 뒤 운영 알림을 보낸다.
      *
      * @param memberId 로그인한 회원 ID
      * @throws GeneralException 회원 미존재, 이미 온보딩 완료, 학생 학번 누락, 관리자의 학생 외 유형 선택, 학번 중복 시
@@ -60,6 +60,9 @@ public class UserCommandService {
 
         member.completeOnboarding(
                 command.memberType(), studentId, command.name().trim(), LocalDateTime.now());
+        if (command.memberType() == MemberType.STAFF) {
+            member.assignStaffDepartment(command.staffDepartment());
+        }
         publishIfStaffPending(member);
     }
 
@@ -106,6 +109,9 @@ public class UserCommandService {
 
         member.updateProfile(command.memberType(), studentId, trimmedName, trimmedNickname);
         if (typeChanged) {
+            if (command.memberType() == MemberType.STAFF) {
+                member.assignStaffDepartment(command.staffDepartment());
+            }
             publishIfStaffPending(member);
         }
 

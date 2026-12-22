@@ -116,6 +116,7 @@ public final class AdminReportModels {
      * @param registeredPlaceCount 이 회원이 등록한 장소 수(상태 무관)
      * @param reviewCount   이 회원이 쓴 리뷰 수(작성자가 지운 리뷰 제외, 숨긴 리뷰 포함)
      * @param schoolEmailVerified 학교 이메일 인증을 마쳤는지
+     * @param staffDepartment 교직원이 직접 적은 담당 학과. 교직원이 아니거나 적지 않았으면 null
      */
     public record MemberDetail(
             AdminMemberSummary member,
@@ -129,16 +130,22 @@ public final class AdminReportModels {
             List<MemberSuspensionRecord> suspensions,
             long registeredPlaceCount,
             long reviewCount,
-            boolean schoolEmailVerified) {}
+            boolean schoolEmailVerified,
+            String staffDepartment) {}
 
     /**
      * 회원 검색 한 행.
      *
      * @param memberType    회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN
      * @param staffApproved 관리자 승인을 받은 교직원인지
+     * @param staffDepartment 교직원이 직접 적은 담당 학과. 교직원이 아니거나 적지 않았으면 null
      */
     public record MemberRow(
-            AdminMemberSummary member, long receivedReportCount, String memberType, boolean staffApproved) {}
+            AdminMemberSummary member,
+            long receivedReportCount,
+            String memberType,
+            boolean staffApproved,
+            String staffDepartment) {}
 
     /** 관리자 장소 목록 한 행. registrant가 null이면 탈퇴한 회원이다. */
     public record PlaceRow(

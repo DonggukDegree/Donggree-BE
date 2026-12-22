@@ -41,7 +41,7 @@ class AdminMemberServiceTest {
             placeRepository,
             reviewRepository);
     private final MemberAdminProfile profile = new MemberAdminProfile(
-            7L, "김아코", "김아코", "2026000001", "STUDENT", false, LocalDateTime.of(2026, 3, 2, 9, 0), null, true);
+            7L, "김아코", "김아코", "2026000001", "STUDENT", false, LocalDateTime.of(2026, 3, 2, 9, 0), null, true, null);
 
     @BeforeEach
     void setUp() {
@@ -99,7 +99,8 @@ class AdminMemberServiceTest {
     @Test
     void 승인_대기_교직원_필터를_넘기고_교직원_승인을_회원_모듈에_맡긴다() {
         MemberAdminProfile staff = new MemberAdminProfile(
-                8L, "교수", "김교수", null, "STAFF", false, LocalDateTime.of(2026, 3, 2, 9, 0), null, false);
+                8L, "교수", "김교수", null, "STAFF", false, LocalDateTime.of(2026, 3, 2, 9, 0), null, false, "법학과");
+        given(moderationService.findAdminProfiles(List.of(8L))).willReturn(Map.of(8L, staff));
         given(moderationService.searchMembers(null, false, true, 0, 20))
                 .willReturn(new MemberSearchPage(List.of(staff), 1, 0, 20));
 
@@ -108,6 +109,8 @@ class AdminMemberServiceTest {
 
         assertThat(page.items().getFirst().memberType()).isEqualTo("STAFF");
         assertThat(page.items().getFirst().staffApproved()).isFalse();
+        assertThat(page.items().getFirst().staffDepartment()).isEqualTo("법학과");
+        assertThat(service.getMember(8L).staffDepartment()).isEqualTo("법학과");
         verify(moderationService).approveStaff(8L);
     }
 

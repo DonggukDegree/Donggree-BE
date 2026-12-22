@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders;
+import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -63,7 +64,7 @@ class AdminMemberControllerTest extends RestDocsSupport {
     void 회원을_검색해_이름_학번_단과대_학과와_받은_신고_수를_본다() throws Exception {
         given(memberService.searchMembers("김", false, false, 0))
                 .willReturn(new Page<>(
-                        List.of(new MemberRow(AdminReportControllerTest.AUTHOR, 5, "STUDENT", false)), 1, 0, 20));
+                        List.of(new MemberRow(AdminReportControllerTest.AUTHOR, 5, "STAFF", false, "법학과")), 1, 0, 20));
 
         mockMvc.perform(RestDocumentationRequestBuilders.get("/api/admin/members")
                         .param("keyword", "김"))
@@ -87,7 +88,11 @@ class AdminMemberControllerTest extends RestDocsSupport {
                                         fieldWithPath("result.items[].memberType")
                                                 .description("회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN"),
                                         fieldWithPath("result.items[].staffApproved")
-                                                .description("관리자 승인을 받은 교직원인지. 승인 대기 교직원은 STAFF·false"))));
+                                                .description("관리자 승인을 받은 교직원인지. 승인 대기 교직원은 STAFF·false"),
+                                        fieldWithPath("result.items[].staffDepartment")
+                                                .optional()
+                                                .type(JsonFieldType.STRING)
+                                                .description("교직원이 직접 적은 담당 학과. 교직원이 아니거나 적지 않았으면 null"))));
     }
 
     @Test
@@ -96,8 +101,8 @@ class AdminMemberControllerTest extends RestDocsSupport {
         given(memberService.getMember(7L))
                 .willReturn(new MemberDetail(
                         AdminReportControllerTest.AUTHOR,
-                        "STUDENT",
-                        "STUDENT",
+                        "STAFF",
+                        "STAFF",
                         false,
                         at.minusMonths(8),
                         4,
@@ -117,7 +122,8 @@ class AdminMemberControllerTest extends RestDocsSupport {
                                 null)),
                         3,
                         12,
-                        true));
+                        true,
+                        "법학과"));
 
         mockMvc.perform(RestDocumentationRequestBuilders.get("/api/admin/members/{memberId}", 7L))
                 .andExpect(status().isOk())
@@ -125,6 +131,7 @@ class AdminMemberControllerTest extends RestDocsSupport {
                 .andExpect(jsonPath("$.result.registeredPlaceCount").value(3))
                 .andExpect(jsonPath("$.result.reviewCount").value(12))
                 .andExpect(jsonPath("$.result.schoolEmailVerified").value(true))
+                .andExpect(jsonPath("$.result.staffDepartment").value("법학과"))
                 .andDo(document(
                         "admin-member-detail",
                         pathParameters(parameterWithName("memberId").description("회원 ID")),
@@ -138,6 +145,10 @@ class AdminMemberControllerTest extends RestDocsSupport {
                                                 .description("회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN"),
                                         fieldWithPath("result.staffApproved")
                                                 .description("관리자 승인을 받은 교직원인지. 승인 대기 교직원은 STAFF·false"),
+                                        fieldWithPath("result.staffDepartment")
+                                                .optional()
+                                                .type(JsonFieldType.STRING)
+                                                .description("교직원이 직접 적은 담당 학과. 교직원이 아니거나 적지 않았으면 null"),
                                         fieldWithPath("result.joinedAt").description("가입 시각"),
                                         fieldWithPath("result.receivedReviewReportCount")
                                                 .description("그 회원 리뷰에 들어온 신고 수"),
