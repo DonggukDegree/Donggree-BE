@@ -6,6 +6,7 @@ import com.donggree.user.internal.application.exception.UserErrorCode;
 import com.donggree.user.internal.domain.Member;
 import com.donggree.user.internal.domain.MemberRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class UserIdentityServiceImpl implements UserIdentityService {
         if (!pdfStudentId.equals(member.getStudentId()) || !pdfName.equals(member.getName())) {
             throw new GeneralException(UserErrorCode.PDF_OWNER_MISMATCH);
         }
+        requireNotVerifiedByOther(member);
     }
 
     @Override
@@ -42,8 +44,24 @@ public class UserIdentityServiceImpl implements UserIdentityService {
                     && member.getStudentId() != null
                     && pdfStudentId.equals(member.getStudentId())
                     && pdfName.equals(member.getName())) {
+                if (member.isIdentityVerified()) return;
+                requireNotVerifiedByOther(member);
                 member.verifyIdentity();
+                try {
+                    memberRepository.flush();
+                } catch (DataIntegrityViolationException exception) {
+                    // 같은 학번의 두 회원이 동시에 인증하면 DB의 부분 유니크 인덱스가 최종 차단한다.
+                    throw new GeneralException(UserErrorCode.DUPLICATE_STUDENT_ID, exception, "identity_verification");
+                }
             }
         });
+    }
+
+    private void requireNotVerifiedByOther(Member member) {
+        if (!member.isIdentityVerified()
+                && memberRepository.existsByStudentIdAndIdentityVerifiedTrueAndIdNot(
+                        member.getStudentId(), member.getId())) {
+            throw new GeneralException(UserErrorCode.DUPLICATE_STUDENT_ID);
+        }
     }
 }

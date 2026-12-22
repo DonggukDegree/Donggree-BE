@@ -3,7 +3,10 @@ package com.donggree.user.internal.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.user.internal.application.exception.UserErrorCode;
@@ -13,6 +16,8 @@ import com.donggree.user.internal.domain.enums.MemberType;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class UserIdentityServiceImplTest {
 
@@ -49,6 +54,41 @@ class UserIdentityServiceImplTest {
         service.verifyIdentityIfMatch(1L, "2026000001", "테스트");
 
         assertThat(external.isIdentityVerified()).isFalse();
+    }
+
+    @Test
+    void 다른_회원이_본인_인증한_학번이면_업로드와_인증을_USER409_2로_막는다() {
+        Member student = member(MemberType.STUDENT);
+        ReflectionTestUtils.setField(student, "id", 1L);
+        given(memberRepository.findById(1L)).willReturn(Optional.of(student));
+        given(memberRepository.existsByStudentIdAndIdentityVerifiedTrueAndIdNot("2026000001", 1L))
+                .willReturn(true);
+
+        assertError(() -> service.validatePdfOwner(1L, "2026000001", "테스트"), UserErrorCode.DUPLICATE_STUDENT_ID);
+        assertError(() -> service.verifyIdentityIfMatch(1L, "2026000001", "테스트"), UserErrorCode.DUPLICATE_STUDENT_ID);
+        assertThat(student.isIdentityVerified()).isFalse();
+    }
+
+    @Test
+    void 동시에_인증해_DB_제약에_걸리면_USER409_2로_바꾼다() {
+        given(memberRepository.findById(1L)).willReturn(Optional.of(member(MemberType.STUDENT)));
+        willThrow(new DataIntegrityViolationException("duplicate"))
+                .given(memberRepository)
+                .flush();
+
+        assertError(() -> service.verifyIdentityIfMatch(1L, "2026000001", "테스트"), UserErrorCode.DUPLICATE_STUDENT_ID);
+    }
+
+    @Test
+    void 이미_인증한_회원은_다시_올려도_중복을_확인하지_않는다() {
+        Member student = member(MemberType.STUDENT);
+        student.verifyIdentity();
+        given(memberRepository.findById(1L)).willReturn(Optional.of(student));
+
+        service.validatePdfOwner(1L, "2026000001", "테스트");
+        service.verifyIdentityIfMatch(1L, "2026000001", "테스트");
+
+        then(memberRepository).should(never()).flush();
     }
 
     private static Member member(MemberType type) {
