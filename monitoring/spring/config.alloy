@@ -1,0 +1,38 @@
+loki.source.file "donggree_spring" {
+  targets = [{
+    __path__     = "/var/log/donggree/spring-*.jsonl",
+    service_name = "donggree-backend",
+  }]
+  file_match {
+    enabled     = true
+    sync_period = "2s"
+  }
+  forward_to = [loki.process.donggree_spring.receiver]
+}
+
+loki.process "donggree_spring" {
+  stage.json {
+    expressions = {
+      timestamp = "docker_timestamp",
+    }
+    drop_malformed = true
+  }
+
+  stage.timestamp {
+    source            = "timestamp"
+    format            = "RFC3339Nano"
+    action_on_failure = "skip"
+  }
+
+  stage.label_drop {
+    values = ["filename"]
+  }
+
+  forward_to = [loki.write.shared.receiver]
+}
+
+loki.write "shared" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.sql.SQLException;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import org.slf4j.LoggerFactory;
 import org.slf4j.spi.LoggingEventBuilder;
@@ -16,6 +17,7 @@ import org.springframework.web.servlet.HandlerMapping;
 public final class RequestDiagnostics {
     static final String FAILURE = RequestDiagnostics.class.getName() + ".failure";
     private static final String STAGE = RequestDiagnostics.class.getName() + ".stage";
+    private static final String PDF_METADATA = RequestDiagnostics.class.getName() + ".pdfMissingFields";
     static final String LOGGED = RequestDiagnostics.class.getName() + ".logged";
     public static final String AUTH_REASON = RequestDiagnostics.class.getName() + ".authReason";
     private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(RequestDiagnostics.class);
@@ -23,6 +25,14 @@ public final class RequestDiagnostics {
     private RequestDiagnostics() {}
 
     public record Failure(String code, String stage, String reason, Throwable cause) {}
+
+    private record PdfMissingFields(long memberId, List<String> fields) {}
+
+    /** 값이 없는 고정 항목명과 인증 컨텍스트의 앱 회원 번호만 요청 실패 로그에 남긴다. */
+    public static void pdfMissingFields(long memberId, List<String> fields) {
+        HttpServletRequest request = currentRequest();
+        if (request != null) request.setAttribute(PDF_METADATA, new PdfMissingFields(memberId, List.copyOf(fields)));
+    }
 
     /** 이메일 요청의 제한 초과를 같은 회원·수신 대상과 연결한다. 원문 식별자는 받지 않는다. */
     public static void emailAttempt(String actorKey, String recipientKey) {
@@ -129,6 +139,10 @@ public final class RequestDiagnostics {
                 .addKeyValue("code", failure.code())
                 .addKeyValue("stage", failure.stage())
                 .addKeyValue("reason", failure.reason());
+        if ("TRANSCRIPT400_1".equals(failure.code())
+                && request.getAttribute(PDF_METADATA) instanceof PdfMissingFields pdf) {
+            event.addKeyValue("member_id", pdf.memberId()).addKeyValue("pdf_missing_fields", pdf.fields());
+        }
         Object auth = request.getAttribute(AUTH_REASON);
         if (auth != null) event.addKeyValue("auth_reason", auth);
         for (String key : new String[] {"actor_key", "recipient_key"}) {

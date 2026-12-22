@@ -13,6 +13,7 @@ import com.donggree.global.handler.GeneralExceptionAdvice;
 import jakarta.servlet.ServletException;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.logstash.logback.encoder.LogstashEncoder;
@@ -289,6 +290,27 @@ class RequestLoggingFilterTest {
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsString()).isEqualTo("original response");
         assertThat(MDC.get("request_id")).isNull();
+    }
+
+    @Test
+    void PDF_필수항목_오류는_인증회원과_누락항목명만_남긴다() throws Exception {
+        var request = new MockHttpServletRequest("PUT", "/api/users/me/reports");
+        var response = new MockHttpServletResponse();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        filter.doFilter(request, response, (req, res) -> {
+            RequestDiagnostics.stage("pdf_upload_parse");
+            RequestDiagnostics.pdfMissingFields(42L, List.of("교육과정 적용년도", "총취득학점"));
+            RequestDiagnostics.failure(request, "TRANSCRIPT400_1", "application", "PDF 파싱 실패", null);
+            response.setStatus(400);
+        });
+        ILoggingEvent failure = appender.list.stream()
+                .filter(event -> "request_failure".equals(fields(event).get("event")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(fields(failure))
+                .containsEntry("member_id", 42L)
+                .containsEntry("pdf_missing_fields", List.of("교육과정 적용년도", "총취득학점"))
+                .containsEntry("stage", "pdf_upload_parse");
     }
 
     private static Map<String, Object> fields(ILoggingEvent event) {
