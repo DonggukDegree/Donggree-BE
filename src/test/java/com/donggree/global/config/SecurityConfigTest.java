@@ -46,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@WebMvcTest(properties = "app.features.roadmap=true")
+@WebMvcTest(properties = {"app.features.roadmap=true", "app.features.notification=true"})
 // 운영처럼 클래스 프록시를 쓰게 한다. 없으면 Swagger 인터페이스를 구현한 @PreAuthorize 컨트롤러가
 // 인터페이스 프록시가 되어 핸들러 매핑에서 빠진다.
 @ImportAutoConfiguration(AopAutoConfiguration.class)
@@ -140,6 +140,40 @@ class SecurityConfigTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private com.donggree.notification.internal.application.NotificationService notificationService;
+
+    @MockitoBean
+    private com.donggree.notification.internal.application.PushSubscriptionService pushSubscriptionService;
+
+    @MockitoBean
+    private com.donggree.notification.internal.application.AdminNotificationService adminNotificationService;
+
+    @Test
+    void 알림은_로그인_회원만_보고_발송은_전체_관리자만_한다() throws Exception {
+        mockMvc.perform(get("/api/notifications")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/notifications")
+                        .header("Authorization", "Bearer " + jwtTokenProvider.generateAccessToken(1L, "EXTERNAL")))
+                .andExpect(status().isOk());
+
+        String body = "{\"topic\":\"NOTICE\",\"title\":\"점검 안내\",\"link\":\"/faq\"}";
+        for (String role : new String[] {"STUDENT", "STAFF", "EXTERNAL"}) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                                    "/api/admin/notifications")
+                            .contentType("application/json")
+                            .content(body)
+                            .header("Authorization", "Bearer " + jwtTokenProvider.generateAccessToken(1L, role)))
+                    .andExpect(status().isForbidden());
+        }
+        org.mockito.Mockito.verifyNoInteractions(adminNotificationService);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                                "/api/admin/notifications")
+                        .contentType("application/json")
+                        .content(body)
+                        .header("Authorization", "Bearer " + jwtTokenProvider.generateAccessToken(1L, "SUPER_ADMIN")))
+                .andExpect(status().isOk());
+    }
 
     @MockitoBean
     private com.donggree.fence.internal.application.FencePuzzleService fencePuzzleService;
