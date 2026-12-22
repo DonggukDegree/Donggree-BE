@@ -119,6 +119,8 @@ public class WebPushClient implements PushClient {
         return objectMapper.writeValueAsBytes(Map.of(
                 "id",
                 notification.getId(),
+                "topic",
+                notification.getTopic().name(),
                 "title",
                 notification.getTitle(),
                 "body",
