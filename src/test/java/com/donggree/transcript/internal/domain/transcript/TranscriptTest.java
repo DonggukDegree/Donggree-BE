@@ -592,6 +592,80 @@ class TranscriptTest {
 
     // --- 헬퍼 메서드 ---
 
+    // --- 졸업 요건 기준 학과 변경 테스트 ---
+
+    @Test
+    void 학과를_바꾸면_제1전공만_일반교양이_되고_되돌리면_원래_이수구분이_된다() {
+        Transcript transcript = transcriptWithMajors();
+
+        transcript.changeReportDepartment(200L);
+
+        assertThat(transcript.getDepartmentId()).isEqualTo(100L);
+        assertThat(transcript.getEffectiveDepartmentId()).isEqualTo(200L);
+        assertThat(courseTypes(transcript)).containsExactly("일교", "일교", "일교", "공교", "복수1");
+        assertThat(transcript.calculateMajorGpa()).isNull();
+
+        transcript.restoreDepartment();
+
+        assertThat(transcript.getEffectiveDepartmentId()).isEqualTo(100L);
+        assertThat(courseTypes(transcript)).containsExactly("전공", "전필", "전선", "공교", "복수1");
+        assertThat(transcript.getCourseRecords())
+                .extracting(CourseRecord::getOriginalCourseTypeName)
+                .containsOnlyNulls();
+    }
+
+    @Test
+    void 학과를_바꾼_뒤_직접_고친_이수구분도_되돌리거나_다른_학과를_고르면_처음부터_다시_정한다() {
+        Transcript transcript = transcriptWithMajors();
+        transcript.changeReportDepartment(200L);
+
+        transcript.replaceCourseRecords(List.of(
+                data("2023-1", "MAJ0001", "전공"),
+                data("2023-1", "MAJ0002", "일교"),
+                data("2023-2", "GEN0001", "자선"),
+                data("2024-1", "NEW0001", "전공")));
+
+        assertThat(transcript.getCourseRecords())
+                .extracting(CourseRecord::getOriginalCourseTypeName)
+                .containsExactly("전공", "전필", "공교", null);
+
+        transcript.changeReportDepartment(300L);
+        assertThat(courseTypes(transcript)).containsExactly("일교", "일교", "공교", "일교");
+
+        transcript.restoreDepartment();
+        assertThat(courseTypes(transcript)).containsExactly("전공", "전필", "공교", "전공");
+    }
+
+    @Test
+    void 원래_학과에서_고친_이수구분은_되돌릴_값으로_남기지_않는다() {
+        Transcript transcript = transcriptWithMajors();
+
+        transcript.replaceCourseRecords(List.of(data("2023-1", "MAJ0001", "일교")));
+
+        assertThat(transcript.getCourseRecords().getFirst().getOriginalCourseTypeName())
+                .isNull();
+    }
+
+    private Transcript transcriptWithMajors() {
+        Transcript transcript = createFullTranscript();
+        transcript.addCourseRecord("2023-1", "전공", "전문", "MAJ0001", "전공1", 3, Grade.A_ZERO, false);
+        transcript.addCourseRecord("2023-1", "전필", "전문", "MAJ0002", "전공2", 3, Grade.A_ZERO, false);
+        transcript.addCourseRecord("2023-2", "전선", "전문", "MAJ0003", "전공3", 3, Grade.A_ZERO, false);
+        transcript.addCourseRecord("2023-2", "공교", null, "GEN0001", "교양", 3, Grade.A_ZERO, false);
+        transcript.addCourseRecord("2023-2", "복수1", null, "DUA0001", "복수", 3, Grade.A_ZERO, false);
+        return transcript;
+    }
+
+    private static CourseRecordData data(String semester, String code, String type) {
+        return new CourseRecordData(semester, type, null, code, code, 3, Grade.A_ZERO, false);
+    }
+
+    private static List<String> courseTypes(Transcript transcript) {
+        return transcript.getCourseRecords().stream()
+                .map(CourseRecord::getCourseTypeName)
+                .toList();
+    }
+
     private Transcript createTranscript() {
         return createTranscript(null);
     }

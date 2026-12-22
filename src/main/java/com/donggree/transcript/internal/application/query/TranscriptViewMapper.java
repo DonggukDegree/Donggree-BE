@@ -31,7 +31,7 @@ public class TranscriptViewMapper {
         return new TranscriptView(
                 t.getId(),
                 t.getMemberId(),
-                t.getDepartmentId(),
+                t.getEffectiveDepartmentId(),
                 t.getDualMajor1Id(),
                 t.getDualMajor2Id(),
                 t.getSubMajor1Id(),
@@ -97,7 +97,8 @@ public class TranscriptViewMapper {
                 cr.getCredits(),
                 passed,
                 cr.isRetake(),
-                cr.getGrade().getValue());
+                cr.getGrade().getValue(),
+                cr.getOriginalCourseTypeName() != null);
     }
     /** 미저장 성적표에는 회원·성적표 ID를 부여하지 않는다. */
     public TranscriptView toPreview(TranscriptCreateData data, List<ParsedCourse> courses) {

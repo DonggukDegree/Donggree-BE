@@ -4,6 +4,7 @@ import com.donggree.curriculum.CourseClassificationView;
 import com.donggree.curriculum.CourseType;
 import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.curriculum.GraduationRuleView;
+import com.donggree.graduation.NewStudent;
 import com.donggree.graduation.PlannedCourse;
 import com.donggree.graduation.PlannedGraduationService;
 import com.donggree.graduation.PlannedGraduationView;
@@ -23,6 +24,7 @@ import com.donggree.graduation.internal.domain.evaluation.EvaluationContext;
 import com.donggree.graduation.internal.domain.rule.RuleConfiguration;
 import com.donggree.transcript.CourseRecordView;
 import com.donggree.transcript.TranscriptView;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -60,7 +62,15 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
 
     @Override
     public PlannedGraduationView evaluate(Long memberId, List<PlannedCourse> courses) {
-        TranscriptView transcript = graduationQueryService.findTranscript(memberId);
+        return evaluate(graduationQueryService.findTranscript(memberId), courses);
+    }
+
+    @Override
+    public PlannedGraduationView evaluate(NewStudent student, List<PlannedCourse> courses) {
+        return evaluate(emptyTranscript(student), courses);
+    }
+
+    private PlannedGraduationView evaluate(TranscriptView transcript, List<PlannedCourse> courses) {
         ReportEvaluation current = graduationQueryService.evaluateTranscript(transcript, Map.of());
         List<GraduationRuleView> rules = current.rules();
         Map<String, CourseClassificationView> registered = registeredClassifications(
@@ -123,7 +133,15 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
 
     @Override
     public Map<String, String> findRequirementKeys(Long memberId, List<CourseCandidate> courses) {
-        TranscriptView transcript = graduationQueryService.findTranscript(memberId);
+        return findRequirementKeys(graduationQueryService.findTranscript(memberId), courses);
+    }
+
+    @Override
+    public Map<String, String> findRequirementKeys(NewStudent student, List<CourseCandidate> courses) {
+        return findRequirementKeys(emptyTranscript(student), courses);
+    }
+
+    private Map<String, String> findRequirementKeys(TranscriptView transcript, List<CourseCandidate> courses) {
         ReportEvaluation current = graduationQueryService.evaluateTranscript(transcript, Map.of());
         List<GraduationRuleView> rules = current.rules();
         Map<String, CourseClassificationView> registered = registeredClassifications(
@@ -149,6 +167,42 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
             if (key != null) result.put(code, key);
         }
         return result;
+    }
+
+    /**
+     * 아직 아무 과목도 듣지 않은 성적표. 공학인증 여부는 입학 뒤 성적표로 알 수 있으므로 일반과정 요건을 먼저 쓰고, 없으면 심화과정 요건을 쓴다.
+     * 영어 레벨을 모르므로 레벨에 따라 달라지는 필수 과목은 성적표가 생긴 뒤에 판정한다.
+     */
+    private TranscriptView emptyTranscript(NewStudent student) {
+        boolean advancedOnly = curriculumLookupService
+                        .findActiveRequirementSet(student.departmentId(), student.admissionYear(), false)
+                        .isEmpty()
+                && curriculumLookupService
+                        .findActiveRequirementSet(student.departmentId(), student.admissionYear(), true)
+                        .isPresent();
+        return new TranscriptView(
+                null,
+                null,
+                student.departmentId(),
+                null,
+                null,
+                null,
+                null,
+                student.admissionYear(),
+                null,
+                advancedOnly,
+                0,
+                BigDecimal.ZERO,
+                null,
+                true,
+                null,
+                null,
+                false,
+                false,
+                false,
+                false,
+                false,
+                List.of());
     }
 
     /** 남은 필수 과목, 그 과목의 영역을 요구하는 가장 좁은 영역 요건, 이수구분 순으로 찾는다. 없는 이수구분이면 null이다. */

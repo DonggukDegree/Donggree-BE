@@ -119,10 +119,13 @@ abstract class MigrationDatabase {
             snapshot.put(
                     table,
                     scalar("SELECT coalesce(jsonb_agg("
-                            + (table.equals("member")
-                                    ? "to_jsonb(t) - 'school_email' - 'school_email_verified_at' - 'suspended_until'"
-                                            + " - 'onboarded_at' - 'staff_approved_at' - 'staff_department'"
-                                    : "to_jsonb(t)")
+                            + switch (table) {
+                                case "member" -> "to_jsonb(t) - 'school_email' - 'school_email_verified_at' - 'suspended_until'"
+                                        + " - 'onboarded_at' - 'staff_approved_at' - 'staff_department'";
+                                case "transcript" -> "to_jsonb(t) - 'report_department_id'";
+                                case "course_record" -> "to_jsonb(t) - 'original_course_type_name'";
+                                default -> "to_jsonb(t)";
+                            }
                             + " ORDER BY to_jsonb(t)::text), '[]'::jsonb)::text FROM public." + table + " t"));
         }
         return snapshot;

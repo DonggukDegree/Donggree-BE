@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.config.JpaAuditingConfig;
+import com.donggree.transcript.event.ReportDepartmentChangedEvent;
 import com.donggree.transcript.internal.application.pdf.TranscriptPdfReader;
 import com.donggree.transcript.internal.domain.transcript.TranscriptCreateData;
 import com.donggree.transcript.internal.domain.transcript.TranscriptRepository;
@@ -30,6 +31,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** 실제 서비스 프록시·PostgreSQL로 성적표 저장과 회원 본인 인증의 동시 커밋·롤백 검증. */
 @DataJpaTest
+@RecordApplicationEvents
 @Import({
     TranscriptCommandService.class,
     UserIdentityServiceImpl.class,
@@ -59,6 +63,9 @@ class TranscriptIdentityTransactionIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private ApplicationEvents events;
 
     @MockitoBean
     private TranscriptPdfReader pdfReader;
@@ -130,14 +137,38 @@ class TranscriptIdentityTransactionIntegrationTest {
         assertThat(member.getStudentId()).isEqualTo("2023000001");
     }
 
+    @Test
+    void 성적표를_처음_올렸거나_직접_바꾼_학과가_원래대로_돌아갈_때만_학과_변경을_알린다() {
+        upload(1L);
+        upload(1L);
+        assertThat(departmentEvents()).containsExactly(new ReportDepartmentChangedEvent(memberId, 1L));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> transcriptRepository
+                .findByMemberId(memberId)
+                .orElseThrow()
+                .changeReportDepartment(2L));
+        upload(1L);
+        assertThat(departmentEvents()).hasSize(2);
+        assertThat(transcriptRepository.findByMemberId(memberId).orElseThrow().getReportDepartmentId())
+                .isNull();
+    }
+
+    private List<ReportDepartmentChangedEvent> departmentEvents() {
+        return events.stream(ReportDepartmentChangedEvent.class).toList();
+    }
+
     private void upload() {
+        upload(null);
+    }
+
+    private void upload(Long departmentId) {
         var data = new TranscriptCreateData(
                 memberId,
                 "{}",
                 2023,
                 "재학",
                 "학사과정",
-                null,
+                departmentId,
                 null,
                 null,
                 null,

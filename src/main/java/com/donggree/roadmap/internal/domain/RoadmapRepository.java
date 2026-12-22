@@ -16,6 +16,12 @@ public interface RoadmapRepository extends JpaRepository<Roadmap, Long> {
             nativeQuery = true)
     void createIfAbsent(@Param("memberId") Long memberId);
 
+    /** 신입생 때 고른 학과가 성적표의 학과와 같으면 계획을 그대로 둔다. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from Roadmap r where r.memberId = :memberId"
+            + " and (r.departmentId is null or :departmentId is null or r.departmentId <> :departmentId)")
+    int deleteByMemberUnlessDepartment(@Param("memberId") Long memberId, @Param("departmentId") Long departmentId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Roadmap r where r.memberId = :memberId")
     int deleteByMember(@Param("memberId") Long memberId);

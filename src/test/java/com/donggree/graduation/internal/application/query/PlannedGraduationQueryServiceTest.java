@@ -2,6 +2,7 @@ package com.donggree.graduation.internal.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
@@ -14,6 +15,7 @@ import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.graduation.NewStudent;
 import com.donggree.graduation.PlannedCourse;
 import com.donggree.graduation.PlannedGraduationService.CourseCandidate;
 import com.donggree.graduation.PlannedGraduationView;
@@ -390,6 +392,33 @@ class PlannedGraduationQueryServiceTest {
 
     private static PlannedCourse course(String id, String semester, String key, String code, boolean english) {
         return new PlannedCourse(id, semester, RequirementKey.parse(key), code, 3, english);
+    }
+
+    @Test
+    void 성적표가_없는_신입생은_고른_학과의_요건을_처음부터_모두_남긴다() {
+        NewStudent student = new NewStudent(2023, 100L);
+
+        PlannedGraduationView view = service.evaluate(student, List.of());
+
+        assertThat(view.earnedCredits()).isZero();
+        assertThat(view.targetCredits()).isEqualTo(130);
+        assertThat(view.groups())
+                .extracting(Group::name, Group::remainingCredits)
+                .contains(tuple("공통교양", 17), tuple("제1전공", 72));
+        assertThat(service.findRequirementKeys(student, List.of(new CourseCandidate("RGC1080", "공교"))))
+                .containsEntry("RGC1080", EAS1);
+    }
+
+    @Test
+    void 신입생에게_일반과정_요건이_없으면_심화과정_요건으로_판정한다() {
+        given(curriculum.findActiveRequirementSet(200L, 2023, false)).willReturn(Optional.empty());
+        given(curriculum.findActiveRequirementSet(200L, 2023, true))
+                .willReturn(Optional.of(new RequirementSetView(10L, 200L, 2020, 2025)));
+
+        assertThat(service.evaluate(new NewStudent(2023, 200L), List.of()).targetCredits())
+                .isEqualTo(130);
+        assertThatThrownBy(() -> service.evaluate(new NewStudent(2023, 300L), List.of()))
+                .isInstanceOf(GeneralException.class);
     }
 
     private static CourseResult result(PlannedGraduationView view, String id) {

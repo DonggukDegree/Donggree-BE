@@ -15,6 +15,7 @@ public record TranscriptReportReadModel(RawMeta meta, List<RawSemesterGroup> sem
     public record RawMeta(
             int admissionYear,
             Long departmentId,
+            Long reportDepartmentId,
             Long subMajor1Id,
             Long subMajor2Id,
             Long dualMajor1Id,
@@ -39,6 +40,7 @@ public record TranscriptReportReadModel(RawMeta meta, List<RawSemesterGroup> sem
             int credits,
             String areaName,
             String courseType,
+            String originalCourseType,
             String grade,
             boolean retake) {}
 }

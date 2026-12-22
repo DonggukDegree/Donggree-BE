@@ -2,6 +2,7 @@ package com.donggree.curriculum.internal.application;
 
 import com.donggree.curriculum.CourseClassificationView;
 import com.donggree.curriculum.CurriculumLookupService;
+import com.donggree.curriculum.DepartmentView;
 import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
 import com.donggree.curriculum.internal.domain.areatype.AreaType;
@@ -18,6 +19,7 @@ import com.donggree.curriculum.internal.domain.requirementset.RequirementSet;
 import com.donggree.curriculum.internal.domain.requirementset.RequirementSetRepository;
 import com.donggree.curriculum.internal.domain.ruletype.RuleType;
 import com.donggree.curriculum.internal.domain.ruletype.RuleTypeRepository;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -174,6 +176,36 @@ public class CurriculumLookupServiceImpl implements CurriculumLookupService {
                             rs.getStudentNotice(),
                             rs.getTrack().name());
                 });
+    }
+
+    @Override
+    public List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear, boolean engineeringCertified) {
+        RequirementTrack track = RequirementTrack.ofStudent(engineeringCertified);
+        List<Long> departmentIds = requirementSetRepository
+                .findByActiveTrueAndYearStartLessThanEqualAndYearEndGreaterThanEqual(admissionYear, admissionYear)
+                .stream()
+                .filter(set -> set.appliesTo(admissionYear, track))
+                .map(RequirementSet::getDepartmentId)
+                .distinct()
+                .toList();
+        List<Department> departments = departmentRepository.findAllById(departmentIds);
+        Map<Long, String> collegeNames =
+                collegeRepository
+                        .findAllById(departments.stream()
+                                .map(Department::getCollegeId)
+                                .distinct()
+                                .toList())
+                        .stream()
+                        .collect(Collectors.toMap(College::getId, College::getCollegeName));
+        return departments.stream()
+                .map(department -> new DepartmentView(
+                        department.getId(),
+                        collegeNames.get(department.getCollegeId()),
+                        department.getDepartmentName()))
+                .sorted(Comparator.comparing(DepartmentView::collegeName)
+                        .thenComparing(DepartmentView::departmentName)
+                        .thenComparing(DepartmentView::id))
+                .toList();
     }
 
     @Override

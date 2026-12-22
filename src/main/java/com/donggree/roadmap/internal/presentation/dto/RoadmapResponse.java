@@ -13,7 +13,11 @@ public record RoadmapResponse(
         List<Group> groups,
         List<Check> checks,
         List<CourseResult> courseResults,
-        boolean accuracyWarning) {
+        boolean accuracyWarning,
+        Freshman freshman) {
+
+    /** 성적표 없이 로드맵을 쓰는 신입생이 고른 학과. 성적표가 있으면 null이다. */
+    public record Freshman(int admissionYear, Long departmentId, String collegeName, String departmentName) {}
 
     public record Plan(List<Semester> semesters, List<Course> courses, List<String> checkedKeys) {}
 
@@ -58,7 +62,15 @@ public record RoadmapResponse(
                         .map(course -> new CourseResult(
                                 course.id(), course.codeStatus().name(), course.classifiedAs(), course.warnings()))
                         .toList(),
-                graduation.accuracyWarning());
+                graduation.accuracyWarning(),
+                freshman(source.freshman()));
+    }
+
+    private static Freshman freshman(RoadmapReadModel.Freshman source) {
+        return source == null
+                ? null
+                : new Freshman(
+                        source.admissionYear(), source.departmentId(), source.collegeName(), source.departmentName());
     }
 
     private static Plan plan(RoadmapPlan plan) {

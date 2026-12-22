@@ -26,6 +26,18 @@ public class Roadmap extends BaseEntity {
     @Column(name = "plan", nullable = false, columnDefinition = "jsonb")
     private RoadmapPlan plan;
 
+    /** 성적표가 없는 신입생이 고른 학과. 성적표가 있으면 성적표의 학과로 판정하므로 쓰지 않는다. */
+    @Column(name = "department_id")
+    private Long departmentId;
+
+    /** 졸업 요건이 달라지므로 담은 과목과 학기 설정을 모두 비운다. 같은 학과면 그대로 둔다. */
+    public void changeDepartment(Long departmentId) {
+        if (departmentId == null) throw new IllegalArgumentException("학과가 필요합니다");
+        if (departmentId.equals(this.departmentId)) return;
+        this.departmentId = departmentId;
+        this.plan = RoadmapPlan.empty();
+    }
+
     public void replacePlan(RoadmapPlan plan) {
         if (plan == null) throw new IllegalArgumentException("수강 계획이 필요합니다");
         this.plan = plan;

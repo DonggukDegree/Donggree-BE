@@ -13,7 +13,7 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
     /**
      * 탈퇴 회원의 가장 최근 성적표(id가 가장 큰 것, 소프트 삭제 여부 무관) 수강 내역을 개인을 알 수 없는 익명 수강 기록으로 복사한다.
      * 회원·성적·시각 정보 없이 학과·입학년도·과목·이수 학기만 남기고, 한 사람의 묶음은 무작위 basket_id 하나를 쓴다.
-     * 원본 삭제 전에 같은 트랜잭션에서 호출한다. 남은 성적표가 없으면 아무것도 넣지 않는다.
+     * 졸업 요건 기준 학과를 바꾼 회원도 성적표의 원래 학과와 이수구분을 남긴다. 원본 삭제 전에 같은 트랜잭션에서 호출한다. 남은 성적표가 없으면 아무것도 넣지 않는다.
      */
     @Modifying(flushAutomatically = true)
     @Query(
@@ -23,7 +23,8 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
                             + " INSERT INTO anonymous_course_record (basket_id, department_id, admission_year, course_code,"
                             + " course_name, course_type_name, area_name, credits, semester, is_retake)"
                             + " SELECT l.basket_id, l.department_id, l.admission_year, c.course_code, c.course_name,"
-                            + " c.course_type_name, c.area_name, c.credits, c.semester, c.is_retake"
+                            + " COALESCE(c.original_course_type_name, c.course_type_name), c.area_name, c.credits, c.semester,"
+                            + " c.is_retake"
                             + " FROM latest l JOIN course_record c ON c.transcript_id = l.id",
             nativeQuery = true)
     int copyLatestCourseRecordsAnonymouslyByMemberId(@Param("memberId") Long memberId);
@@ -48,6 +49,7 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
      * 같은 순서의 학기에 최소 인원 이상이 들은 과목을 학기 순서, 많이 들은 순으로 찾는다.
      * 사람마다 과목을 들은 정규학기에 차례로 번호를 매기므로 휴학은 건너뛴다. 재수강은 처음 들은 시기가 아니어서 세지 않는다.
      * 편입생은 첫 학기가 1학년이 아니어서 뺀다. 탈퇴 회원의 익명 기록에는 편입 여부가 없어 그대로 센다.
+     * 졸업 요건 기준 학과를 바꾼 회원은 성적표의 원래 학과와 이수구분으로 센다.
      * 학수번호가 달라도 과목명이 같으면 한 과목으로 센다. 번호와 이름은 요청한 학과에서 최근에 쓴 것을 먼저 고른다.
      *
      * @param departmentIds 요청한 학과와 함께 셀 학과(요청한 학과 포함)
@@ -57,7 +59,8 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
             value =
                     """
                     WITH history AS (
-                        SELECT 'm' || t.id AS person, t.department_id, c.semester, c.course_code, c.course_name, c.course_type_name,
+                        SELECT 'm' || t.id AS person, t.department_id, c.semester, c.course_code, c.course_name,
+                               COALESCE(c.original_course_type_name, c.course_type_name) AS course_type_name,
                                c.credits, c.is_retake
                         FROM transcript t JOIN course_record c ON c.transcript_id = t.id
                         WHERE t.deleted_at IS NULL AND NOT t.is_transfer AND t.member_id <> :memberId
@@ -114,7 +117,8 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
                         SELECT t.department_id AS dept,
                                regexp_replace(replace(c.course_name, '<영어>', ''), '\\s', '', 'g') AS title
                         FROM transcript t JOIN course_record c ON c.transcript_id = t.id
-                        WHERE t.deleted_at IS NULL AND c.course_type_name IN (:courseTypes) AND c.course_name IS NOT NULL
+                        WHERE t.deleted_at IS NULL AND c.course_name IS NOT NULL
+                          AND COALESCE(c.original_course_type_name, c.course_type_name) IN (:courseTypes)
                         GROUP BY 1, 2
                         HAVING COUNT(DISTINCT t.id) >= 2
                     ), size AS (

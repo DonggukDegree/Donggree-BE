@@ -32,6 +32,7 @@ public final class TranscriptRecordGrouper {
                                         r.getCredits(),
                                         r.getAreaName(),
                                         r.getCourseTypeName(),
+                                        r.getOriginalCourseTypeName(),
                                         r.getGrade().getValue(),
                                         r.isRetake()))
                                 .toList()))

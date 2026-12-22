@@ -17,6 +17,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -35,6 +37,9 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Transcript extends BaseEntity {
+
+    private static final Set<String> FIRST_MAJOR_TYPES = Set.of("전공", "전필", "전선");
+    private static final String GENERAL_ELECTIVE_TYPE = "일교";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,6 +61,10 @@ public class Transcript extends BaseEntity {
 
     @Column(name = "department_id")
     private Long departmentId;
+
+    /** 학생이 졸업 요건을 확인하려고 고른 학과. 고르지 않았으면 null이고 성적표의 원래 학과로 판정한다. */
+    @Column(name = "report_department_id")
+    private Long reportDepartmentId;
 
     @Column(name = "sub_major1_id")
     private Long subMajor1Id;
@@ -189,9 +198,10 @@ public class Transcript extends BaseEntity {
      * 치환 후 학점 수와 평점 평균을 재계산하여 메타 값을 갱신한다.
      */
     public void replaceCourseRecords(List<CourseRecordData> newRecords) {
+        List<CourseRecord> previousRecords = new ArrayList<>(courseRecords);
         courseRecords.clear();
         for (CourseRecordData data : newRecords) {
-            addCourseRecord(
+            CourseRecord added = addCourseRecord(
                     data.semester(),
                     data.courseTypeName(),
                     data.areaName(),
@@ -200,8 +210,50 @@ public class Transcript extends BaseEntity {
                     data.credits(),
                     data.grade(),
                     data.retake());
+            if (reportDepartmentId != null) inheritOriginalCourseType(added, previousRecords);
         }
         recalculateCreditsAndGpa();
+    }
+
+    /** 같은 학기의 같은 학수번호를 같은 수강 기록으로 보고 한 번씩만 잇는다. */
+    private static void inheritOriginalCourseType(CourseRecord added, List<CourseRecord> previousRecords) {
+        previousRecords.stream()
+                .filter(previous -> previous.getSemester().equals(added.getSemester())
+                        && Objects.equals(previous.getCourseCode(), added.getCourseCode()))
+                .findFirst()
+                .ifPresent(previous -> {
+                    added.inheritOriginalCourseType(previous);
+                    previousRecords.remove(previous);
+                });
+    }
+
+    /**
+     * 졸업 요건을 확인할 학과를 바꾸고 제1전공 과목을 모두 일반교양으로 돌린다.
+     * 새 학과에서도 전공으로 인정되는 과목은 학생이 직접 다시 고른다. 원래 학과와 이수구분은 남겨 둔다.
+     */
+    public void changeReportDepartment(Long departmentId) {
+        if (departmentId == null) throw new IllegalArgumentException("departmentId must not be null");
+        restoreDepartment();
+        this.reportDepartmentId = departmentId;
+        courseRecords.stream()
+                .filter(Transcript::isFirstMajor)
+                .forEach(record -> record.changeCourseType(GENERAL_ELECTIVE_TYPE));
+    }
+
+    /** 성적표의 원래 학과와 이수구분으로 되돌린다. 학과를 바꾼 뒤 추가한 과목은 그대로 둔다. */
+    public void restoreDepartment() {
+        this.reportDepartmentId = null;
+        courseRecords.forEach(CourseRecord::restoreCourseType);
+    }
+
+    // 이수구분이 없는 과목도 있다. Set.of는 null을 물으면 예외를 던진다.
+    private static boolean isFirstMajor(CourseRecord record) {
+        return record.getCourseTypeName() != null && FIRST_MAJOR_TYPES.contains(record.getCourseTypeName());
+    }
+
+    /** 졸업 요건을 판정할 학과. */
+    public Long getEffectiveDepartmentId() {
+        return reportDepartmentId != null ? reportDepartmentId : departmentId;
     }
 
     /**
@@ -226,11 +278,8 @@ public class Transcript extends BaseEntity {
 
     /** 현재 수강 이력의 전공·전필 평점. 평가 가능한 학점이 없으면 0점과 구별하기 위해 null을 반환한다. */
     public BigDecimal calculateMajorGpa() {
-        return calculateGpa(courseRecords.stream()
-                .filter(r -> "전공".equals(r.getCourseTypeName())
-                        || "전필".equals(r.getCourseTypeName())
-                        || "전선".equals(r.getCourseTypeName()))
-                .toList());
+        return calculateGpa(
+                courseRecords.stream().filter(Transcript::isFirstMajor).toList());
     }
 
     /** 복수1 평점만 계산한다. 복수전공 미등록 또는 평가 가능한 학점이 없으면 null을 반환한다. */

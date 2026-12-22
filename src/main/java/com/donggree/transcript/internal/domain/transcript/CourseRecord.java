@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -43,6 +44,10 @@ public class CourseRecord {
 
     @Column(name = "course_type_name", length = 10)
     private String courseTypeName;
+
+    /** 졸업 요건 기준 학과를 바꾼 뒤 달라진 이수구분의 원래 값. 달라진 적이 없으면 null이다. */
+    @Column(name = "original_course_type_name", length = 10)
+    private String originalCourseTypeName;
 
     @Column(name = "area_name", length = 30)
     private String areaName;
@@ -108,5 +113,26 @@ public class CourseRecord {
 
     void assignTranscript(Transcript transcript) {
         this.transcript = transcript;
+    }
+
+    /** 처음 바꿀 때의 이수구분만 원래 값으로 남긴다. */
+    void changeCourseType(String courseTypeName) {
+        if (Objects.equals(this.courseTypeName, courseTypeName)) return;
+        if (originalCourseTypeName == null) originalCourseTypeName = this.courseTypeName;
+        this.courseTypeName = courseTypeName;
+    }
+
+    void restoreCourseType() {
+        if (originalCourseTypeName == null) return;
+        courseTypeName = originalCourseTypeName;
+        originalCourseTypeName = null;
+    }
+
+    /** 수강 이력을 통째로 바꿔도 학과를 되돌릴 수 있도록 바뀌기 전 기록의 원래 이수구분을 잇는다. */
+    void inheritOriginalCourseType(CourseRecord previous) {
+        String original =
+                previous.originalCourseTypeName != null ? previous.originalCourseTypeName : previous.courseTypeName;
+        boolean changed = previous.originalCourseTypeName != null || !Objects.equals(original, courseTypeName);
+        originalCourseTypeName = changed ? original : null;
     }
 }
