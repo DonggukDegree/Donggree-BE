@@ -82,6 +82,9 @@ services:
       # 기능 플래그. 출시 전 서비스는 비워 두면 꺼진다.
       FEATURE_ROADMAP: ${FEATURE_ROADMAP:-false}
       FEATURE_NOTIFICATION: ${FEATURE_NOTIFICATION:-false}
+      FEATURE_COMMUTE: ${FEATURE_COMMUTE:-false}
+      # 서울 열린데이터광장 인증키. 비우면 에스컬레이터 상태를 회원 제보로만 보여준다.
+      SEOUL_OPEN_API_KEY: ${SEOUL_OPEN_API_KEY:-}
       # 웹 푸시 키(VAPID). 비우면 기기로 알림을 보내지 않는다.
       WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
       WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}

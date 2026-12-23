@@ -668,3 +668,16 @@ operation::notification-unsubscribe[]
 전체 관리자만 호출한다. 기기 알림을 허용하고 그 종류를 켠 회원에게 보내며, 같은 날 같은 내용은 한 번만 보낸다. 마케팅은 문구 앞에 `(광고)`를 붙인다. 문구나 경로가 올바르지 않으면 400(NOTIFICATION400_2)이다.
 
 operation::admin-notification-send[]
+
+== 등굣길
+
+충무로역 1번 출구(`CHUNGMURO_1`)와 동대입구역 6번 출구(`DONGGUK_6`) 에스컬레이터가 멈췄는지 알려준다. 출시 전에는 기능 플래그(`app.features.commute`)를 켠 곳에서만 열리고 로그인이 필요하다.
+최근 3시간 제보가 있으면 마지막 3건 중 많은 쪽(같으면 최근)을 따르고, 없으면 15분마다 받는 서울교통공사 데이터를 따른다. 둘 다 없으면 `stopped`가 null이다.
+
+=== 상태 조회
+operation::escalator-list[]
+
+=== 제보
+인증을 마친 학생과 승인된 교직원만 제보한다(403, COMMUTE403_1). 회원마다 한 곳에 가장 최근 제보 하나만 남는다.
+
+operation::escalator-report[]
