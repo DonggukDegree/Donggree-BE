@@ -3,6 +3,7 @@ package com.donggree.transcript.internal.domain.transcript;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.transcript.internal.domain.enums.Grade;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -598,7 +599,7 @@ class TranscriptTest {
     void 학과를_바꾸면_제1전공만_일반교양이_되고_되돌리면_원래_이수구분이_된다() {
         Transcript transcript = transcriptWithMajors();
 
-        transcript.changeReportDepartment(200L);
+        transcript.changeReportDepartment(200L, null);
 
         assertThat(transcript.getDepartmentId()).isEqualTo(100L);
         assertThat(transcript.getEffectiveDepartmentId()).isEqualTo(200L);
@@ -620,7 +621,7 @@ class TranscriptTest {
     @Test
     void 학과를_바꾼_뒤_직접_고친_이수구분도_되돌리거나_다른_학과를_고르면_처음부터_다시_정한다() {
         Transcript transcript = transcriptWithMajors();
-        transcript.changeReportDepartment(200L);
+        transcript.changeReportDepartment(200L, null);
 
         transcript.replaceCourseRecords(List.of(
                 data("2023-1", "MAJ0001", "전공"),
@@ -632,7 +633,7 @@ class TranscriptTest {
                 .extracting(CourseRecord::getOriginalCourseTypeName)
                 .containsExactly("전공", "전필", "공교", null);
 
-        transcript.changeReportDepartment(300L);
+        transcript.changeReportDepartment(300L, null);
         assertThat(courseTypes(transcript)).containsExactly("일교", "일교", "공교", "일교");
 
         transcript.restoreDepartment();
@@ -642,7 +643,7 @@ class TranscriptTest {
     @Test
     void 다시_전공으로_고른_과목은_영역을_그대로_두면_원래_영역이_되고_직접_고친_영역은_지킨다() {
         Transcript transcript = transcriptWithMajors();
-        transcript.changeReportDepartment(200L);
+        transcript.changeReportDepartment(200L, null);
 
         transcript.replaceCourseRecords(List.of(
                 data("2023-1", "MAJ0001", "전공", "자선"),
@@ -653,6 +654,26 @@ class TranscriptTest {
         transcript.restoreDepartment();
         assertThat(courseTypes(transcript)).containsExactly("전공", "전필", "전선");
         assertThat(areas(transcript)).containsExactly("전문", "전문", "전문");
+    }
+
+    @Test
+    void 바꾼_학과는_고른_과정으로_판정하고_과정만_바꾸면_고친_이수구분을_지킨다() {
+        Transcript transcript = transcriptWithMajors();
+        assertThat(transcript.isEffectiveEngineeringCertified()).isTrue();
+
+        transcript.changeReportDepartment(200L, StudentTrack.GENERAL);
+        assertThat(transcript.isEffectiveEngineeringCertified()).isFalse();
+        transcript.replaceCourseRecords(List.of(data("2023-1", "MAJ0001", "전공", "전문")));
+
+        transcript.changeReportDepartment(200L, StudentTrack.ADVANCED);
+        assertThat(transcript.isEffectiveEngineeringCertified()).isTrue();
+        assertThat(courseTypes(transcript)).containsExactly("전공");
+
+        transcript.changeReportDepartment(300L, null);
+        assertThat(transcript.isEffectiveEngineeringCertified()).isFalse();
+        transcript.restoreDepartment();
+        assertThat(transcript.getReportTrack()).isNull();
+        assertThat(transcript.isEffectiveEngineeringCertified()).isTrue();
     }
 
     @Test

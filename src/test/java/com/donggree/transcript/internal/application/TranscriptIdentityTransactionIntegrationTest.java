@@ -3,6 +3,7 @@ package com.donggree.transcript.internal.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.transcript.event.ReportDepartmentChangedEvent;
@@ -141,12 +142,13 @@ class TranscriptIdentityTransactionIntegrationTest {
     void 성적표를_처음_올렸거나_직접_바꾼_학과가_원래대로_돌아갈_때만_학과_변경을_알린다() {
         upload(1L);
         upload(1L);
-        assertThat(departmentEvents()).containsExactly(new ReportDepartmentChangedEvent(memberId, 1L));
+        assertThat(departmentEvents())
+                .containsExactly(new ReportDepartmentChangedEvent(memberId, 1L, StudentTrack.GENERAL));
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> transcriptRepository
                 .findByMemberId(memberId)
                 .orElseThrow()
-                .changeReportDepartment(2L));
+                .changeReportDepartment(2L, null));
         upload(1L);
         assertThat(departmentEvents()).hasSize(2);
         assertThat(transcriptRepository.findByMemberId(memberId).orElseThrow().getReportDepartmentId())

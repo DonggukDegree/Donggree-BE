@@ -1,5 +1,6 @@
 package com.donggree.roadmap.internal.domain;
 
+import com.donggree.curriculum.StudentTrack;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -16,11 +17,15 @@ public interface RoadmapRepository extends JpaRepository<Roadmap, Long> {
             nativeQuery = true)
     void createIfAbsent(@Param("memberId") Long memberId);
 
-    /** 신입생 때 고른 학과가 성적표의 학과와 같으면 계획을 그대로 둔다. */
+    /** 신입생 때 고른 학과와 과정이 성적표와 같으면 계획을 그대로 둔다. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Roadmap r where r.memberId = :memberId"
-            + " and (r.departmentId is null or :departmentId is null or r.departmentId <> :departmentId)")
-    int deleteByMemberUnlessDepartment(@Param("memberId") Long memberId, @Param("departmentId") Long departmentId);
+            + " and (r.departmentId is null or :departmentId is null or r.departmentId <> :departmentId"
+            + " or (r.departmentTrack is not null and r.departmentTrack <> :track))")
+    int deleteByMemberUnlessDepartment(
+            @Param("memberId") Long memberId,
+            @Param("departmentId") Long departmentId,
+            @Param("track") StudentTrack track);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Roadmap r where r.memberId = :memberId")

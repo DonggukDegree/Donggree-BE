@@ -40,6 +40,7 @@ public class TranscriptQueryService {
                 transcript.getAdmissionYear(),
                 transcript.getDepartmentId(),
                 transcript.getReportDepartmentId(),
+                transcript.getReportTrack(),
                 transcript.getSubMajor1Id(),
                 transcript.getSubMajor2Id(),
                 transcript.getDualMajor1Id(),

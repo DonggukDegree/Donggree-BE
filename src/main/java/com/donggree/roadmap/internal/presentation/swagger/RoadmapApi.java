@@ -21,12 +21,15 @@ public interface RoadmapApi {
 
     @Operation(
             summary = "신입생 학과 선택지 조회",
-            description = "성적표가 없는 신입생의 입학년도와 졸업 요건이 있는 학과를 조회한다. 그 밖의 학생은 409(ROADMAP409_1)다.")
+            description =
+                    "성적표가 없는 신입생의 입학년도와 졸업 요건이 있는 학과를 조회한다. 심화과정과 일반과정을 나누는 학과는 고를 수 있는 과정을 tracks로 준다. 그 밖의 학생은 409(ROADMAP409_1)다.")
     ApiResponse<RoadmapDepartmentsResponse> getDepartments(@Parameter(hidden = true) Long memberId);
 
     @Operation(
             summary = "신입생 학과 선택과 변경",
-            description = "학과를 저장하고 그 학과의 졸업 요건을 돌려준다. 다른 학과로 바꾸면 담은 과목을 모두 비운다. 고를 수 없는 학과면 400(ROADMAP400_2)이다.")
+            description =
+                    "학과와 과정을 저장하고 그 졸업 요건을 돌려준다. 과정을 나누는 학과면 tracks에 있는 과정 중 하나를 track으로 함께 보내고, 나누지 않는 학과면 track을 비운다. "
+                            + "다른 학과나 과정으로 바꾸면 담은 과목을 모두 비운다. 고를 수 없는 학과면 400(ROADMAP400_2)이다.")
     ApiResponse<RoadmapResponse> changeDepartment(
             @Parameter(hidden = true) Long memberId, RoadmapDepartmentRequest request);
 

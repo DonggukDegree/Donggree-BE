@@ -68,7 +68,8 @@ public class RoadmapController implements RoadmapApi {
         userLookupService.requireDonggukStudent(memberId);
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK,
-                RoadmapResponse.from(commandService.changeDepartment(memberId, request.departmentId())));
+                RoadmapResponse.from(
+                        commandService.changeDepartment(memberId, request.departmentId(), request.track())));
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.donggree.transcript.internal.presentation.dto;
 
+import com.donggree.curriculum.StudentTrack;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -19,6 +20,7 @@ public record TranscriptReportResponse(Meta meta, List<SemesterCourses> courses)
             Long reportDepartmentId,
             String reportCollegeName,
             String reportDepartment,
+            StudentTrack reportTrack,
             String subMajor1,
             String subMajor2,
             String dualMajor1,

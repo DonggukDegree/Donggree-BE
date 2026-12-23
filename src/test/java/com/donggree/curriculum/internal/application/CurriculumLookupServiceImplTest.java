@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 
 import com.donggree.curriculum.DepartmentView;
 import com.donggree.curriculum.RequirementSetView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.curriculum.internal.domain.areatype.AreaTypeRepository;
 import com.donggree.curriculum.internal.domain.college.College;
 import com.donggree.curriculum.internal.domain.college.CollegeRepository;
@@ -207,9 +208,10 @@ class CurriculumLookupServiceImplTest {
     }
 
     @Test
-    void 입학년도에_맞는_세트가_과정과_관계없이_있는_학과를_단과대와_함께_한_번씩_준다() {
+    void 입학년도에_맞는_세트가_있는_학과와_골라야_하는_과정을_한_번씩_준다() {
         given(requirementSetRepository.findByActiveTrueAndYearStartLessThanEqualAndYearEndGreaterThanEqual(2023, 2023))
-                .willReturn(List.of(set(1L, RequirementTrack.GENERAL), set(2L, RequirementTrack.ADVANCED)));
+                .willReturn(List.of(set(1L, RequirementTrack.GENERAL), set(2L, RequirementTrack.ADVANCED)))
+                .willReturn(List.of(set(3L, RequirementTrack.ALL)));
         Department department = Department.create(10L, "컴퓨터·AI학부");
         ReflectionTestUtils.setField(department, "id", DEPARTMENT_ID);
         College college = College.create("첨단융합대학");
@@ -217,6 +219,10 @@ class CurriculumLookupServiceImplTest {
         given(departmentRepository.findAllById(List.of(DEPARTMENT_ID))).willReturn(List.of(department));
         given(collegeRepository.findAllById(List.of(10L))).willReturn(List.of(college));
 
+        assertThat(service.findDepartmentsWithRequirementSet(2023))
+                .containsExactly(new DepartmentView(
+                        DEPARTMENT_ID, "첨단융합대학", "컴퓨터·AI학부", List.of(StudentTrack.ADVANCED, StudentTrack.GENERAL)));
+        // 과정을 나누지 않는 학과는 고를 과정이 없다.
         assertThat(service.findDepartmentsWithRequirementSet(2023))
                 .containsExactly(new DepartmentView(DEPARTMENT_ID, "첨단융합대학", "컴퓨터·AI학부"));
     }

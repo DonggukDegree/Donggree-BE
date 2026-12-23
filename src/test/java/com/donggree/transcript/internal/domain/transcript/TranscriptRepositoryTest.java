@@ -82,7 +82,7 @@ class TranscriptRepositoryTest {
         Transcript transcript = saveTranscript(1L);
         transcript.addCourseRecord("2023-2", "전공", "전문", "CSE2001", "알고리즘", 3, Grade.B_PLUS, false);
         transcript.addCourseRecord("2023-2", "전공", null, "CSE2002", "운영체제", 3, Grade.B_PLUS, false);
-        transcript.changeReportDepartment(200L);
+        transcript.changeReportDepartment(200L, null);
         transcriptRepository.saveAndFlush(transcript);
 
         transcriptRepository.copyLatestCourseRecordsAnonymouslyByMemberId(1L);
@@ -105,7 +105,7 @@ class TranscriptRepositoryTest {
         entityManager.clear();
         List<String> before = codes();
 
-        transcriptRepository.findByMemberId(1L).orElseThrow().changeReportDepartment(200L);
+        transcriptRepository.findByMemberId(1L).orElseThrow().changeReportDepartment(200L, null);
         transcriptRepository.flush();
         entityManager.clear();
 

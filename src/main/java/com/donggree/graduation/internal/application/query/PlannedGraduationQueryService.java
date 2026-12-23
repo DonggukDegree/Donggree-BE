@@ -4,6 +4,7 @@ import com.donggree.curriculum.CourseClassificationView;
 import com.donggree.curriculum.CourseType;
 import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.curriculum.GraduationRuleView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.graduation.NewStudent;
 import com.donggree.graduation.PlannedCourse;
 import com.donggree.graduation.PlannedGraduationService;
@@ -170,13 +171,10 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
     }
 
     /**
-     * 아직 아무 과목도 듣지 않은 성적표. 공학인증 학과의 신입생은 심화과정이 기본이므로 심화과정 요건을 먼저 쓰고, 없으면 일반과정 요건을 쓴다.
+     * 아직 아무 과목도 듣지 않은 성적표. 공학인증 여부는 입학 뒤 성적표로 알 수 있으므로 신입생이 고른 과정을 쓴다.
      * 영어 레벨을 모르므로 레벨에 따라 달라지는 필수 과목은 성적표가 생긴 뒤에 판정한다.
      */
     private TranscriptView emptyTranscript(NewStudent student) {
-        boolean advanced = curriculumLookupService
-                .findActiveRequirementSet(student.departmentId(), student.admissionYear(), true)
-                .isPresent();
         return new TranscriptView(
                 null,
                 null,
@@ -187,7 +185,7 @@ public class PlannedGraduationQueryService implements PlannedGraduationService {
                 null,
                 student.admissionYear(),
                 null,
-                advanced,
+                student.track() == StudentTrack.ADVANCED,
                 0,
                 BigDecimal.ZERO,
                 null,

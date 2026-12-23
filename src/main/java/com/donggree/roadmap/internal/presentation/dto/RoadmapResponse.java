@@ -1,5 +1,6 @@
 package com.donggree.roadmap.internal.presentation.dto;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.graduation.PlannedGraduationView;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapReadModel;
 import com.donggree.roadmap.internal.domain.RoadmapPlan;
@@ -17,7 +18,8 @@ public record RoadmapResponse(
         Freshman freshman) {
 
     /** 성적표 없이 로드맵을 쓰는 신입생이 고른 학과. 성적표가 있으면 null이다. */
-    public record Freshman(int admissionYear, Long departmentId, String collegeName, String departmentName) {}
+    public record Freshman(
+            int admissionYear, Long departmentId, String collegeName, String departmentName, StudentTrack track) {}
 
     public record Plan(List<Semester> semesters, List<Course> courses, List<String> checkedKeys) {}
 
@@ -70,7 +72,11 @@ public record RoadmapResponse(
         return source == null
                 ? null
                 : new Freshman(
-                        source.admissionYear(), source.departmentId(), source.collegeName(), source.departmentName());
+                        source.admissionYear(),
+                        source.departmentId(),
+                        source.collegeName(),
+                        source.departmentName(),
+                        source.track());
     }
 
     private static Plan plan(RoadmapPlan plan) {

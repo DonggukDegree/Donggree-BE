@@ -1,5 +1,6 @@
 package com.donggree.transcript.internal.application.readmodel;
 
+import com.donggree.curriculum.StudentTrack;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,6 +17,7 @@ public record TranscriptReportReadModel(RawMeta meta, List<RawSemesterGroup> sem
             int admissionYear,
             Long departmentId,
             Long reportDepartmentId,
+            StudentTrack reportTrack,
             Long subMajor1Id,
             Long subMajor2Id,
             Long dualMajor1Id,

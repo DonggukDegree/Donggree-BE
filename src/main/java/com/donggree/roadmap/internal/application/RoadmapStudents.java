@@ -5,7 +5,6 @@ import com.donggree.curriculum.DepartmentView;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.graduation.NewStudent;
 import com.donggree.roadmap.internal.application.exception.RoadmapErrorCode;
-import com.donggree.roadmap.internal.domain.Roadmap;
 import com.donggree.roadmap.internal.domain.RoadmapRepository;
 import com.donggree.transcript.TranscriptLookupService;
 import com.donggree.user.UserLookupService;
@@ -49,17 +48,17 @@ class RoadmapStudents {
                 .orElseThrow(() -> new GeneralException(RoadmapErrorCode.DEPARTMENT_REQUIRED));
     }
 
-    /** 학번을 고쳤거나 졸업 요건이 내려가 더는 고를 수 없는 학과면, 다시 고를 수 있도록 고르지 않은 것으로 본다. */
+    /** 학번을 고쳤거나 졸업 요건이 바뀌어 더는 고를 수 없는 학과나 과정이면, 다시 고를 수 있도록 고르지 않은 것으로 본다. */
     Optional<NewStudent> findSelected(Long memberId, int admissionYear) {
         return roadmapRepository
                 .findById(memberId)
-                .map(Roadmap::getDepartmentId)
-                .filter(departmentId -> findDepartments(admissionYear).stream()
-                        .anyMatch(department -> department.id().equals(departmentId)))
-                .map(departmentId -> new NewStudent(admissionYear, departmentId));
+                .filter(roadmap -> findDepartments(admissionYear).stream()
+                        .anyMatch(department -> department.id().equals(roadmap.getDepartmentId())
+                                && department.offers(roadmap.getDepartmentTrack())))
+                .map(roadmap -> new NewStudent(admissionYear, roadmap.getDepartmentId(), roadmap.getDepartmentTrack()));
     }
 
-    /** 입학년도에 적용할 졸업 요건이 있는 학과. 심화과정과 일반과정 중 하나만 있어도 고를 수 있다. */
+    /** 입학년도에 적용할 졸업 요건이 있는 학과와 고를 수 있는 과정. */
     List<DepartmentView> findDepartments(int admissionYear) {
         return curriculumLookupService.findDepartmentsWithRequirementSet(admissionYear);
     }

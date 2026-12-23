@@ -122,7 +122,7 @@ abstract class MigrationDatabase {
                             + switch (table) {
                                 case "member" -> "to_jsonb(t) - 'school_email' - 'school_email_verified_at' - 'suspended_until'"
                                         + " - 'onboarded_at' - 'staff_approved_at' - 'staff_department'";
-                                case "transcript" -> "to_jsonb(t) - 'report_department_id'";
+                                case "transcript" -> "to_jsonb(t) - 'report_department_id' - 'report_track'";
                                 case "course_record" -> "to_jsonb(t) - 'original_course_type_name' - 'original_area_name'";
                                 default -> "to_jsonb(t)";
                             }

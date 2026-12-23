@@ -1,5 +1,6 @@
 package com.donggree.transcript.internal.application;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.transcript.event.ReportDepartmentChangedEvent;
 import com.donggree.transcript.internal.application.command.CourseRecordCreateCommand;
@@ -95,7 +96,8 @@ public class TranscriptCommandService {
         // 새 성적표는 원래 학과로 판정한다. 직접 바꿨던 학과나 이전 성적표의 학과와 다르면 알린다.
         Long departmentId = saved.getEffectiveDepartmentId();
         if (previous.isEmpty() || !Objects.equals(previous.get().getEffectiveDepartmentId(), departmentId)) {
-            eventPublisher.publishEvent(new ReportDepartmentChangedEvent(createData.memberId(), departmentId));
+            eventPublisher.publishEvent(new ReportDepartmentChangedEvent(
+                    createData.memberId(), departmentId, StudentTrack.of(saved.isEffectiveEngineeringCertified())));
         }
 
         // recordedCredits()와 creditGap()을 따로 호출하면 학점 합산 스트림이 중복 수행되므로 한 번만 계산해 재사용한다.

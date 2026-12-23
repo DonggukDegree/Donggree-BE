@@ -14,6 +14,7 @@ import com.donggree.curriculum.CourseType;
 import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.graduation.NewStudent;
 import com.donggree.graduation.PlannedCourse;
@@ -396,7 +397,7 @@ class PlannedGraduationQueryServiceTest {
 
     @Test
     void 성적표가_없는_신입생은_고른_학과의_요건을_처음부터_모두_남긴다() {
-        NewStudent student = new NewStudent(2023, 100L);
+        NewStudent student = new NewStudent(2023, 100L, null);
 
         PlannedGraduationView view = service.evaluate(student, List.of());
 
@@ -410,21 +411,15 @@ class PlannedGraduationQueryServiceTest {
     }
 
     @Test
-    void 신입생은_심화과정_요건을_먼저_쓰고_없으면_일반과정_요건으로_판정한다() {
+    void 신입생은_고른_과정의_요건으로_판정한다() {
         given(curriculum.findActiveRequirementSet(200L, 2023, true))
                 .willReturn(Optional.of(new RequirementSetView(10L, 200L, 2020, 2025)));
-        given(curriculum.findActiveRequirementSet(200L, 2023, false))
-                .willReturn(Optional.of(new RequirementSetView(99L, 200L, 2020, 2025)));
-        given(curriculum.findActiveRequirementSet(400L, 2023, true)).willReturn(Optional.empty());
-        given(curriculum.findActiveRequirementSet(400L, 2023, false))
-                .willReturn(Optional.of(new RequirementSetView(10L, 400L, 2020, 2025)));
+        given(curriculum.findActiveRequirementSet(200L, 2023, false)).willReturn(Optional.empty());
 
-        // 일반과정 세트(99)에는 규칙이 없으므로 130학점이면 심화과정 세트를 쓴 것이다.
-        assertThat(service.evaluate(new NewStudent(2023, 200L), List.of()).targetCredits())
+        assertThat(service.evaluate(new NewStudent(2023, 200L, StudentTrack.ADVANCED), List.of())
+                        .targetCredits())
                 .isEqualTo(130);
-        assertThat(service.evaluate(new NewStudent(2023, 400L), List.of()).targetCredits())
-                .isEqualTo(130);
-        assertThatThrownBy(() -> service.evaluate(new NewStudent(2023, 300L), List.of()))
+        assertThatThrownBy(() -> service.evaluate(new NewStudent(2023, 200L, StudentTrack.GENERAL), List.of()))
                 .isInstanceOf(GeneralException.class);
     }
 

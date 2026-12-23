@@ -136,7 +136,7 @@ class RoadmapRecommendationQueryServiceTest {
     @Test
     void 학과를_고른_신입생은_첫_학기부터_추천한다() {
         int nextYear = LocalDate.now(ZoneId.of("Asia/Seoul")).getYear() + 1;
-        NewStudent student = new NewStudent(nextYear, DEPARTMENT_ID);
+        NewStudent student = new NewStudent(nextYear, DEPARTMENT_ID, null);
         Roadmap roadmap = mock(Roadmap.class);
         given(roadmap.getDepartmentId()).willReturn(DEPARTMENT_ID);
         given(users.findAdmissionYear(MEMBER_ID)).willReturn(Optional.of(nextYear));

@@ -87,7 +87,7 @@ public class TranscriptController implements TranscriptApi {
     public ApiResponse<TranscriptReportResponse> changeReportDepartment(
             @LoginMemberId Long memberId, @RequestBody ReportDepartmentRequest request) {
         userLookupService.requireDonggukStudent(memberId);
-        reportDepartmentService.change(memberId, request.departmentId());
+        reportDepartmentService.change(memberId, request.departmentId(), request.track());
         return ApiResponse.onSuccess(GeneralSuccessCode.OK, report(memberId));
     }
 
@@ -120,6 +120,7 @@ public class TranscriptController implements TranscriptApi {
                         .findCollegeNameByDepartmentId(raw.meta().reportDepartmentId())
                         .orElse(null),
                 deptName(deptNameMap, raw.meta().reportDepartmentId()),
+                raw.meta().reportTrack(),
                 deptName(deptNameMap, raw.meta().subMajor1Id()),
                 deptName(deptNameMap, raw.meta().subMajor2Id()),
                 deptName(deptNameMap, raw.meta().dualMajor1Id()),

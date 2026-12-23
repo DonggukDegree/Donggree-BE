@@ -5,6 +5,7 @@ import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.curriculum.DepartmentView;
 import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.curriculum.internal.domain.areatype.AreaType;
 import com.donggree.curriculum.internal.domain.areatype.AreaTypeRepository;
 import com.donggree.curriculum.internal.domain.college.College;
@@ -19,6 +20,7 @@ import com.donggree.curriculum.internal.domain.requirementset.RequirementSet;
 import com.donggree.curriculum.internal.domain.requirementset.RequirementSetRepository;
 import com.donggree.curriculum.internal.domain.ruletype.RuleType;
 import com.donggree.curriculum.internal.domain.ruletype.RuleTypeRepository;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -180,13 +182,11 @@ public class CurriculumLookupServiceImpl implements CurriculumLookupService {
 
     @Override
     public List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear) {
-        List<Long> departmentIds = requirementSetRepository
+        Map<Long, List<RequirementSet>> sets = requirementSetRepository
                 .findByActiveTrueAndYearStartLessThanEqualAndYearEndGreaterThanEqual(admissionYear, admissionYear)
                 .stream()
-                .map(RequirementSet::getDepartmentId)
-                .distinct()
-                .toList();
-        List<Department> departments = departmentRepository.findAllById(departmentIds);
+                .collect(Collectors.groupingBy(RequirementSet::getDepartmentId));
+        List<Department> departments = departmentRepository.findAllById(List.copyOf(sets.keySet()));
         Map<Long, String> collegeNames =
                 collegeRepository
                         .findAllById(departments.stream()
@@ -199,10 +199,19 @@ public class CurriculumLookupServiceImpl implements CurriculumLookupService {
                 .map(department -> new DepartmentView(
                         department.getId(),
                         collegeNames.get(department.getCollegeId()),
-                        department.getDepartmentName()))
+                        department.getDepartmentName(),
+                        studentTracks(sets.get(department.getId()))))
                 .sorted(Comparator.comparing(DepartmentView::collegeName)
                         .thenComparing(DepartmentView::departmentName)
                         .thenComparing(DepartmentView::id))
+                .toList();
+    }
+
+    /** 과정을 나누지 않는 세트(ALL)만 있으면 비어 있다. */
+    private static List<StudentTrack> studentTracks(List<RequirementSet> sets) {
+        return Arrays.stream(StudentTrack.values())
+                .filter(track ->
+                        sets.stream().anyMatch(set -> set.getTrack().name().equals(track.name())))
                 .toList();
     }
 

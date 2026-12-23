@@ -51,7 +51,8 @@ class RoadmapEvaluator {
                         .orElse(null),
                 curriculumLookupService
                         .findDepartmentNamesByIds(List.of(departmentId))
-                        .get(departmentId));
+                        .get(departmentId),
+                student.track());
     }
 
     private static PlannedCourse toPlanned(RoadmapPlan.Course course) {

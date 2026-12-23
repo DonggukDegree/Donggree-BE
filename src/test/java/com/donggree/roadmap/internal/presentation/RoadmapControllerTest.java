@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.donggree.curriculum.DepartmentView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.handler.GeneralExceptionAdvice;
 import com.donggree.global.support.RestDocsSupport;
@@ -147,7 +148,10 @@ class RoadmapControllerTest extends RestDocsSupport {
     @Test
     void 신입생이_고를_수_있는_학과를_조회한다() throws Exception {
         given(queryService.getFreshmanDepartments(MEMBER_ID))
-                .willReturn(new FreshmanDepartments(2027, List.of(new DepartmentView(100L, "첨단융합대학", "컴퓨터·AI학부"))));
+                .willReturn(new FreshmanDepartments(
+                        2027,
+                        List.of(new DepartmentView(
+                                100L, "첨단융합대학", "컴퓨터·AI학부", List.of(StudentTrack.ADVANCED, StudentTrack.GENERAL)))));
 
         mockMvc.perform(get("/api/roadmap/departments"))
                 .andExpect(status().isOk())
@@ -161,22 +165,30 @@ class RoadmapControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.departments[].id").description("학과 ID"),
                                 fieldWithPath("result.departments[].collegeName")
                                         .description("단과대학명"),
+                                fieldWithPath("result.departments[].tracks")
+                                        .description("골라야 하는 과정 (ADVANCED: 심화과정, GENERAL: 일반과정, 나누지 않는 학과면 빈 배열)"),
                                 fieldWithPath("result.departments[].departmentName")
                                         .description("학과명"))));
     }
 
     @Test
     void 신입생의_학과를_바꾼다() throws Exception {
-        given(commandService.changeDepartment(MEMBER_ID, 100L)).willReturn(result());
+        given(commandService.changeDepartment(MEMBER_ID, 100L, StudentTrack.ADVANCED))
+                .willReturn(result());
 
         mockMvc.perform(put("/api/roadmap/department")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"departmentId\":100}"))
+                        .content("{\"departmentId\":100,\"track\":\"ADVANCED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.freshman.departmentName").value("컴퓨터·AI학부"))
                 .andDo(document(
                         "roadmap-change-department",
-                        requestFields(fieldWithPath("departmentId").description("고른 학과 ID"))));
+                        requestFields(
+                                fieldWithPath("departmentId").description("고른 학과 ID"),
+                                fieldWithPath("track")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("고른 과정 (ADVANCED: 심화과정, GENERAL: 일반과정, 과정을 나누지 않는 학과면 null)"))));
 
         mockMvc.perform(put("/api/roadmap/department")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -252,7 +264,7 @@ class RoadmapControllerTest extends RestDocsSupport {
                                 List.of("자료구조 이전에 기초프로그래밍을 선이수해야 합니다."))),
                         false),
                 0,
-                new RoadmapReadModel.Freshman(2027, 100L, "첨단융합대학", "컴퓨터·AI학부"));
+                new RoadmapReadModel.Freshman(2027, 100L, "첨단융합대학", "컴퓨터·AI학부", StudentTrack.ADVANCED));
     }
 
     private static List<FieldDescriptor> plan(String prefix) {
@@ -329,6 +341,10 @@ class RoadmapControllerTest extends RestDocsSupport {
                                         .type(JsonFieldType.STRING)
                                         .optional()
                                         .description("단과대학명"),
+                                fieldWithPath("result.freshman.track")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("신입생이 고른 과정 (과정을 나누지 않는 학과면 null)"),
                                 fieldWithPath("result.freshman.departmentName")
                                         .type(JsonFieldType.STRING)
                                         .optional()

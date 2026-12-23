@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.curriculum.DepartmentView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.handler.GeneralExceptionAdvice;
 import com.donggree.global.support.RestDocsSupport;
@@ -115,6 +116,7 @@ class TranscriptControllerTest extends RestDocsSupport {
                 null,
                 null,
                 null,
+                null,
                 "원문학과",
                 "원문대학",
                 "재학",
@@ -166,6 +168,11 @@ class TranscriptControllerTest extends RestDocsSupport {
                                         .type(JsonFieldType.STRING)
                                         .optional()
                                         .description("고른 학과명 (고르지 않았으면 null)"),
+                                fieldWithPath("result.meta.reportTrack")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description(
+                                                "고른 학과의 과정 (ADVANCED: 심화과정, GENERAL: 일반과정, 고르지 않았거나 과정을 나누지 않으면 null)"),
                                 fieldWithPath("result.meta.subMajor1")
                                         .type(JsonFieldType.NULL)
                                         .optional()
@@ -225,7 +232,8 @@ class TranscriptControllerTest extends RestDocsSupport {
     void 고를_수_있는_학과를_조회한다() throws Exception {
         authenticate(1L);
         given(reportDepartmentService.findSelectable(1L))
-                .willReturn(List.of(new DepartmentView(20L, "공과대학", "산업시스템공학과")));
+                .willReturn(List.of(new DepartmentView(
+                        20L, "공과대학", "산업시스템공학과", List.of(StudentTrack.ADVANCED, StudentTrack.GENERAL))));
 
         mockMvc.perform(get("/api/users/me/reports/departments"))
                 .andExpect(status().isOk())
@@ -237,7 +245,9 @@ class TranscriptControllerTest extends RestDocsSupport {
                                 fieldWithPath("message").description("응답 메시지"),
                                 fieldWithPath("result[].id").description("학과 ID"),
                                 fieldWithPath("result[].collegeName").description("단과대학명"),
-                                fieldWithPath("result[].departmentName").description("학과명"))));
+                                fieldWithPath("result[].departmentName").description("학과명"),
+                                fieldWithPath("result[].tracks")
+                                        .description("골라야 하는 과정 (ADVANCED: 심화과정, GENERAL: 일반과정, 나누지 않는 학과면 빈 배열)"))));
     }
 
     @Test
@@ -247,6 +257,7 @@ class TranscriptControllerTest extends RestDocsSupport {
                 2023,
                 10L,
                 20L,
+                StudentTrack.ADVANCED,
                 null,
                 null,
                 null,
@@ -271,21 +282,32 @@ class TranscriptControllerTest extends RestDocsSupport {
 
         mockMvc.perform(put("/api/users/me/reports/department")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"departmentId\":20}"))
+                        .content("{\"departmentId\":20,\"track\":\"ADVANCED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.meta.department").value("컴퓨터·AI학부"))
                 .andExpect(jsonPath("$.result.meta.reportCollegeName").value("공과대학"))
                 .andExpect(jsonPath("$.result.meta.reportDepartment").value("산업시스템공학과"))
+                .andExpect(jsonPath("$.result.meta.reportTrack").value("ADVANCED"))
                 .andExpect(jsonPath("$.result.courses[0].records[0].originalCourseType")
                         .value("전공"))
                 .andDo(document(
                         "transcript-change-department",
-                        requestFields(fieldWithPath("departmentId")
-                                .type(JsonFieldType.NUMBER)
-                                .optional()
-                                .description("졸업 요건을 확인할 학과 ID. null이면 성적표의 원래 학과로 되돌린다"))));
+                        requestFields(
+                                fieldWithPath("track")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("고른 과정 (과정을 나누지 않는 학과면 null)"),
+                                fieldWithPath("departmentId")
+                                        .type(JsonFieldType.NUMBER)
+                                        .optional()
+                                        .description("졸업 요건을 확인할 학과 ID. null이면 성적표의 원래 학과로 되돌린다"))));
 
-        then(reportDepartmentService).should().change(1L, 20L);
+        then(reportDepartmentService).should().change(1L, 20L, StudentTrack.ADVANCED);
+
+        mockMvc.perform(put("/api/users/me/reports/department")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"departmentId\":20,\"track\":\"WRONG\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -294,6 +316,7 @@ class TranscriptControllerTest extends RestDocsSupport {
         RawMeta rawMeta = new RawMeta(
                 2023,
                 10L,
+                null,
                 null,
                 null,
                 null,
@@ -515,6 +538,7 @@ class TranscriptControllerTest extends RestDocsSupport {
         authenticate(7L);
         RawMeta meta = new RawMeta(
                 2023,
+                null,
                 null,
                 null,
                 null,

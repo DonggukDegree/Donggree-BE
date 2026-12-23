@@ -1,8 +1,11 @@
 package com.donggree.roadmap.internal.domain;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
@@ -30,11 +33,17 @@ public class Roadmap extends BaseEntity {
     @Column(name = "department_id")
     private Long departmentId;
 
-    /** 졸업 요건이 달라지므로 담은 과목과 학기 설정을 모두 비운다. 같은 학과면 그대로 둔다. */
-    public void changeDepartment(Long departmentId) {
+    /** 신입생이 학과와 함께 고른 과정. 심화과정과 일반과정을 나누지 않는 학과면 null이다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "department_track", length = 10)
+    private StudentTrack departmentTrack;
+
+    /** 졸업 요건이 달라지므로 담은 과목과 학기 설정을 모두 비운다. 학과와 과정이 모두 같으면 그대로 둔다. */
+    public void changeDepartment(Long departmentId, StudentTrack track) {
         if (departmentId == null) throw new IllegalArgumentException("학과가 필요합니다");
-        if (departmentId.equals(this.departmentId)) return;
+        if (departmentId.equals(this.departmentId) && track == this.departmentTrack) return;
         this.departmentId = departmentId;
+        this.departmentTrack = track;
         this.plan = RoadmapPlan.empty();
     }
 

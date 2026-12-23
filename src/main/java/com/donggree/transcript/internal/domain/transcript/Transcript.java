@@ -1,10 +1,13 @@
 package com.donggree.transcript.internal.domain.transcript;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.entity.BaseEntity;
 import com.donggree.transcript.internal.domain.enums.Grade;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -65,6 +68,11 @@ public class Transcript extends BaseEntity {
     /** 학생이 졸업 요건을 확인하려고 고른 학과. 고르지 않았으면 null이고 성적표의 원래 학과로 판정한다. */
     @Column(name = "report_department_id")
     private Long reportDepartmentId;
+
+    /** 고른 학과가 심화과정과 일반과정을 나눌 때 함께 고른 과정. 나누지 않는 학과면 null이다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "report_track", length = 10)
+    private StudentTrack reportTrack;
 
     @Column(name = "sub_major1_id")
     private Long subMajor1Id;
@@ -232,11 +240,19 @@ public class Transcript extends BaseEntity {
     /**
      * 졸업 요건을 확인할 학과를 바꾸고 제1전공 과목의 이수구분은 일교, 이수영역은 자선으로 돌린다.
      * 새 학과에서도 전공으로 인정되는 과목은 학생이 직접 다시 고른다. 원래 학과와 이수구분, 이수영역은 남겨 둔다.
+     * 같은 학과에서 과정만 바꾸면 전공 과목은 그대로이므로 직접 고친 이수구분을 지킨다.
+     *
+     * @param track 과정을 나누지 않는 학과면 null
      */
-    public void changeReportDepartment(Long departmentId) {
+    public void changeReportDepartment(Long departmentId, StudentTrack track) {
         if (departmentId == null) throw new IllegalArgumentException("departmentId must not be null");
+        if (departmentId.equals(reportDepartmentId)) {
+            this.reportTrack = track;
+            return;
+        }
         restoreDepartment();
         this.reportDepartmentId = departmentId;
+        this.reportTrack = track;
         courseRecords.stream()
                 .filter(record -> isFirstMajor(record.getCourseTypeName()))
                 .forEach(CourseRecord::changeToFreeElective);
@@ -245,6 +261,7 @@ public class Transcript extends BaseEntity {
     /** 성적표의 원래 학과와 이수구분, 이수영역으로 되돌린다. 학과를 바꾼 뒤 추가한 과목은 그대로 둔다. */
     public void restoreDepartment() {
         this.reportDepartmentId = null;
+        this.reportTrack = null;
         courseRecords.forEach(CourseRecord::restoreOriginal);
     }
 
@@ -256,6 +273,11 @@ public class Transcript extends BaseEntity {
     /** 졸업 요건을 판정할 학과. */
     public Long getEffectiveDepartmentId() {
         return reportDepartmentId != null ? reportDepartmentId : departmentId;
+    }
+
+    /** 졸업 요건을 심화과정으로 판정할지 여부. 성적표의 공학인증심화대상 값은 원래 학과에만 쓴다. */
+    public boolean isEffectiveEngineeringCertified() {
+        return reportDepartmentId != null ? reportTrack == StudentTrack.ADVANCED : engineeringCertified;
     }
 
     /**
