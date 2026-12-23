@@ -33,7 +33,7 @@ public class CampusBoard {
     private static final Duration WEATHER_MAX_AGE = Duration.ofHours(3);
     private static final Duration SEAT_MAX_AGE = Duration.ofMinutes(20);
     private static final Duration EVENT_MAX_AGE = Duration.ofDays(7);
-    private static final int EVENT_LIMIT = 3;
+    private static final int EVENT_LIMIT = 10;
 
     private final WeatherClient weatherClient;
     private final FineDustClient fineDustClient;
