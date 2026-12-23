@@ -1,5 +1,6 @@
 package com.donggree.user.internal.presentation.dto;
 
+import com.donggree.user.ProfileCharacter;
 import com.donggree.user.internal.application.readmodel.UserInfoReadModel;
 
 /**
@@ -9,6 +10,7 @@ import com.donggree.user.internal.application.readmodel.UserInfoReadModel;
  * @param memberType    STUDENT·STAFF·EXTERNAL·SUPER_ADMIN. 온보딩 전이면 STUDENT이므로 onboarded로 구분한다
  * @param staffApproved 관리자 승인을 받은 교직원인지(승인 대기 교직원은 false)
  * @param onboarded     온보딩을 마쳤는지
+ * @param profileCharacter 회원이 고른 프로필 캐릭터. 고르지 않았으면 null이고, 지금 성장 단계와 다르면 화면이 기본값을 쓴다
  */
 public record UserInfoResponse(
         String studentId,
@@ -18,7 +20,8 @@ public record UserInfoResponse(
         boolean schoolEmailVerified,
         String memberType,
         boolean staffApproved,
-        boolean onboarded) {
+        boolean onboarded,
+        ProfileCharacter profileCharacter) {
     public static UserInfoResponse from(UserInfoReadModel projection) {
         return new UserInfoResponse(
                 projection.studentId(),
@@ -28,6 +31,7 @@ public record UserInfoResponse(
                 projection.schoolEmailVerified(),
                 projection.memberType().name(),
                 projection.staffApproved(),
-                projection.onboarded());
+                projection.onboarded(),
+                projection.profileCharacter());
     }
 }

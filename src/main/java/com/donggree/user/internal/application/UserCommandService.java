@@ -1,6 +1,7 @@
 package com.donggree.user.internal.application;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.user.ProfileCharacter;
 import com.donggree.user.event.MemberWithdrawnEvent;
 import com.donggree.user.internal.application.command.OnboardingCommand;
 import com.donggree.user.internal.application.command.UpdateUserInfoCommand;
@@ -110,6 +111,22 @@ public class UserCommandService {
         }
 
         return UserInfoReadModel.from(member);
+    }
+
+    /**
+     * 학생의 프로필 캐릭터를 저장한다. 지금 성장 단계의 캐릭터인지는 보여줄 때 {@link ProfileCharacter#of}로 맞춘다.
+     *
+     * @throws GeneralException 회원 미존재, 동국대 학생이 아닌 경우
+     */
+    @Transactional
+    public void chooseProfileCharacter(Long memberId, ProfileCharacter character) {
+        Member member = memberRepository
+                .findById(memberId)
+                .orElseThrow(() -> new GeneralException(UserErrorCode.MEMBER_NOT_FOUND));
+        if (!member.isDonggukStudent()) {
+            throw new GeneralException(UserErrorCode.DONGGUK_STUDENT_ONLY);
+        }
+        member.chooseProfileCharacter(character);
     }
 
     /**

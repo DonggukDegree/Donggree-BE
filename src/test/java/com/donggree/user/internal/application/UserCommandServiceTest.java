@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.user.ProfileCharacter;
 import com.donggree.user.event.MemberWithdrawnEvent;
 import com.donggree.user.internal.application.command.OnboardingCommand;
 import com.donggree.user.internal.application.command.UpdateUserInfoCommand;
@@ -359,5 +360,27 @@ class UserCommandServiceTest {
         member.completeOnboarding(type, studentId, name, LocalDateTime.now());
         ReflectionTestUtils.setField(member, "id", memberId);
         return member;
+    }
+
+    @Test
+    void 학생이_아니면_프로필_캐릭터를_고를_수_없다() {
+        Member external = Member.registerKakaoMember("kakao-1", "a@example.com");
+        external.completeOnboarding(MemberType.EXTERNAL, null, "외부인", LocalDateTime.now());
+        given(memberRepository.findById(1L)).willReturn(Optional.of(external));
+
+        assertThatThrownBy(() -> userCommandService.chooseProfileCharacter(1L, ProfileCharacter.PARTY))
+                .isInstanceOf(GeneralException.class)
+                .satisfies(ex ->
+                        assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.DONGGUK_STUDENT_ONLY));
+    }
+
+    @Test
+    void 학생이_고른_프로필_캐릭터를_저장한다() {
+        Member member = createOnboardedMember(1L, "2023123456", "하승연");
+        given(memberRepository.findById(1L)).willReturn(Optional.of(member));
+
+        userCommandService.chooseProfileCharacter(1L, ProfileCharacter.MUSIC);
+
+        assertThat(member.getProfileCharacter()).isEqualTo(ProfileCharacter.MUSIC);
     }
 }

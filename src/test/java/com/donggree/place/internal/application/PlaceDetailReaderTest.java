@@ -43,7 +43,7 @@ class PlaceDetailReaderTest {
     @Test
     void 등록자_닉네임과_교직원_배지를_조회해_담는다() {
         given(userLookupService.findProfiles(List.of(1L)))
-                .willReturn(Map.of(1L, new MemberProfile(1L, "김아코", null, true)));
+                .willReturn(Map.of(1L, new MemberProfile(1L, "김아코", null, true, null)));
 
         var detail = reader.read(PlaceFixtures.place(10L, "동국반점", NEAR_CAMPUS));
 

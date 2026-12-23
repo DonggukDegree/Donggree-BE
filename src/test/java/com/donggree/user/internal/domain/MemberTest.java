@@ -3,6 +3,7 @@ package com.donggree.user.internal.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donggree.user.ProfileCharacter;
 import com.donggree.user.internal.domain.enums.MemberType;
 import com.donggree.user.internal.domain.enums.Role;
 import java.time.LocalDateTime;
@@ -329,5 +330,22 @@ class MemberTest {
 
     private Member createMember() {
         return Member.registerKakaoMember("kakao-123", "alice@example.com");
+    }
+
+    @Test
+    void 프로필_캐릭터는_학생만_고르고_탈퇴하면_지운다() {
+        Member student = Member.registerKakaoMember("kakao-1", "a@example.com");
+        assertThatThrownBy(() -> student.chooseProfileCharacter(ProfileCharacter.PARTY))
+                .isInstanceOf(IllegalStateException.class);
+        student.completeOnboarding(MemberType.STUDENT, "2023123456", "하승연", LocalDateTime.now());
+        student.chooseProfileCharacter(ProfileCharacter.PARTY);
+        assertThat(student.getProfileCharacter()).isEqualTo(ProfileCharacter.PARTY);
+        student.withdraw();
+        assertThat(student.getProfileCharacter()).isNull();
+
+        Member staff = Member.registerKakaoMember("kakao-2", "b@example.com");
+        staff.completeOnboarding(MemberType.STAFF, null, "김교수", LocalDateTime.now());
+        assertThatThrownBy(() -> staff.chooseProfileCharacter(ProfileCharacter.PARTY))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

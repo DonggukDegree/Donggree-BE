@@ -19,6 +19,7 @@ import com.donggree.place.internal.domain.PlaceReviewRepository;
 import com.donggree.place.internal.domain.enums.PlaceStatus;
 import com.donggree.transcript.TranscriptLookupService;
 import com.donggree.user.MemberProfile;
+import com.donggree.user.ProfileCharacter;
 import com.donggree.user.UserLookupService;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +47,7 @@ class PlaceReviewQueryServiceTest {
         given(placeRepository.findByIdAndStatus(PLACE_ID, PlaceStatus.VISIBLE))
                 .willReturn(Optional.of(PlaceFixtures.place(PLACE_ID, "동국반점", NEAR_CAMPUS)));
         given(userLookupService.findProfiles(any()))
-                .willReturn(Map.of(100L, new MemberProfile(100L, "김아코", null, false)));
+                .willReturn(Map.of(100L, new MemberProfile(100L, "김아코", null, false, null)));
     }
 
     @Test
@@ -78,13 +79,13 @@ class PlaceReviewQueryServiceTest {
     }
 
     @Test
-    void 작성자_성장_단계는_이수_학기로_정하고_탈퇴_작성자는_null이다() {
+    void 작성자_캐릭터는_이수_학기_단계에서_고르고_교직원과_탈퇴_작성자는_null이다() {
         PlaceReview withdrawn = review(151, 999);
         given(userLookupService.findProfiles(any()))
                 .willReturn(Map.of(
-                        101L, new MemberProfile(101L, "삼학년", null, false),
-                        102L, new MemberProfile(102L, "성적표없음", null, false),
-                        103L, new MemberProfile(103L, "교직원", null, true)));
+                        101L, new MemberProfile(101L, "삼학년", null, false, ProfileCharacter.COFFEE),
+                        102L, new MemberProfile(102L, "성적표없음", null, false, null),
+                        103L, new MemberProfile(103L, "교직원", null, true, null)));
         given(transcriptLookupService.findCompletedSemestersByMemberIds(any())).willReturn(Map.of(101L, 5));
         given(placeQueries.findListedReviews(PLACE_ID, null, 11))
                 .willReturn(List.of(review(154, 101), review(153, 102), review(152, 103), withdrawn));
@@ -92,8 +93,8 @@ class PlaceReviewQueryServiceTest {
         PlaceReviewPageReadModel page = service.getReviews(MEMBER_ID, PLACE_ID, null);
 
         assertThat(page.reviews())
-                .extracting(PlaceReviewReadModel::authorGrowthStage)
-                .containsExactly(3, 1, 4, null);
+                .extracting(PlaceReviewReadModel::authorCharacter)
+                .containsExactly(ProfileCharacter.COFFEE, ProfileCharacter.SCHOOL, null, null);
     }
 
     @Test

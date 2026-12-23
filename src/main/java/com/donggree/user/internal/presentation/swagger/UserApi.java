@@ -2,6 +2,7 @@ package com.donggree.user.internal.presentation.swagger;
 
 import com.donggree.global.apiPayload.ApiResponse;
 import com.donggree.user.internal.presentation.dto.OnboardingRequest;
+import com.donggree.user.internal.presentation.dto.ProfileCharacterRequest;
 import com.donggree.user.internal.presentation.dto.UserInfoResponse;
 import com.donggree.user.internal.presentation.dto.UserInfoUpdateRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,6 +48,17 @@ public interface UserApi {
     })
     ApiResponse<UserInfoResponse> updateUserInfo(
             @Parameter(hidden = true) Long memberId, UserInfoUpdateRequest request);
+
+    @Operation(summary = "프로필 캐릭터 선택", description = "학생이 성장 단계별 캐릭터 가운데 하나를 고른다. 단계가 바뀌면 새 단계의 기본 캐릭터로 보인다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "저장 성공"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "없는 캐릭터"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                responseCode = "403",
+                description = "동국대 학생이 아님(USER403_2)"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 회원")
+    })
+    ApiResponse<Void> chooseProfileCharacter(@Parameter(hidden = true) Long memberId, ProfileCharacterRequest request);
 
     @Operation(
             summary = "회원 탈퇴",

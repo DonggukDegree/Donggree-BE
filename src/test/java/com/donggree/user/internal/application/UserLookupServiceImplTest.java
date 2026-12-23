@@ -90,7 +90,7 @@ class UserLookupServiceImplTest {
         Map<Long, MemberProfile> profiles = service.findProfiles(Arrays.asList(1L, null, 2L, 1L));
 
         assertThat(profiles).containsOnlyKeys(1L);
-        assertThat(profiles.get(1L)).isEqualTo(new MemberProfile(1L, "테스트", null, false));
+        assertThat(profiles.get(1L)).isEqualTo(new MemberProfile(1L, "테스트", null, false, null));
         assertThat(service.findProfiles(Arrays.asList((Long) null))).isEmpty();
         verify(memberRepository, never()).findAllById(List.of());
     }
