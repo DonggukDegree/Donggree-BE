@@ -1,11 +1,15 @@
 package com.donggree.campus.internal.domain;
 
 /**
- * 학교 주변의 오늘 날씨. 기온은 섭씨 정수, 강수 확률은 백분율이다.
+ * 학교 주변의 날씨. 기온은 섭씨 정수다.
  *
- * @param sky 오늘 하루의 대표 날씨
+ * @param sky  지금 날씨
+ * @param rain 지금부터 자정 사이에 처음 오는 비나 눈. 예보가 없으면 null
  */
-public record Weather(int temperature, int highest, int lowest, int rainChance, Sky sky) {
+public record Weather(int temperature, int highest, int lowest, Sky sky, Rain rain) {
+
+    /** @param startHour 시작하는 시(0~23). 이미 오고 있으면 받은 때의 시 */
+    public record Rain(int startHour, boolean snow) {}
 
     public enum Sky {
         CLEAR,

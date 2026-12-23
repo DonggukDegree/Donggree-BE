@@ -18,6 +18,7 @@ import com.donggree.campus.internal.domain.Meal;
 import com.donggree.campus.internal.domain.ReadingRoom;
 import com.donggree.campus.internal.domain.ReadingRoom.Library;
 import com.donggree.campus.internal.domain.Weather;
+import com.donggree.campus.internal.domain.Weather.Rain;
 import com.donggree.campus.internal.domain.Weather.Sky;
 import com.donggree.global.support.RestDocsSupport;
 import java.time.LocalDate;
@@ -38,7 +39,7 @@ class CampusControllerTest extends RestDocsSupport {
     void 오늘의_캠퍼스를_조회한다() throws Exception {
         given(board.read())
                 .willReturn(new CampusReadModel(
-                        new Weather(8, 8, 1, 20, Sky.CLEAR),
+                        new Weather(8, 8, 1, Sky.CLEAR, new Rain(15, false)),
                         FineDust.of(42, 32),
                         List.of(new ReadingRoom(Library.CENTRAL, "IF Zone", 2, 78, 79)),
                         List.of(new CafeteriaMenu(
@@ -59,9 +60,12 @@ class CampusControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.weather.temperature").description("지금 기온(섭씨)"),
                                 fieldWithPath("result.weather.highest").description("오늘 최고 기온"),
                                 fieldWithPath("result.weather.lowest").description("오늘 최저 기온"),
-                                fieldWithPath("result.weather.rainChance").description("오늘 강수 확률(%)"),
                                 fieldWithPath("result.weather.sky")
-                                        .description("CLEAR, CLOUDY, FOG, RAIN, SNOW, THUNDER"),
+                                        .description("지금 날씨. CLEAR, CLOUDY, FOG, RAIN, SNOW, THUNDER"),
+                                fieldWithPath("result.weather.rain")
+                                        .description("지금부터 자정 사이에 처음 오는 비나 눈. 예보가 없으면 null"),
+                                fieldWithPath("result.weather.rain.startHour").description("시작하는 시(0~23)"),
+                                fieldWithPath("result.weather.rain.snow").description("눈이면 true"),
                                 fieldWithPath("result.fineDust.pm10").description("미세먼지(㎍/㎥). 점검 중이면 null"),
                                 fieldWithPath("result.fineDust.pm25").description("초미세먼지(㎍/㎥). 점검 중이면 null"),
                                 fieldWithPath("result.fineDust.grade")

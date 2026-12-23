@@ -11,6 +11,7 @@ import com.donggree.campus.internal.domain.FineDust.Grade;
 import com.donggree.campus.internal.domain.ReadingRoom;
 import com.donggree.campus.internal.domain.ReadingRoom.Library;
 import com.donggree.campus.internal.domain.Weather;
+import com.donggree.campus.internal.domain.Weather.Rain;
 import com.donggree.campus.internal.domain.Weather.Sky;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
@@ -30,21 +31,37 @@ class CampusClientsTest {
     private final CampusHttp http = new CampusHttp(builder.build());
 
     @Test
-    void 날씨를_정수로_읽고_값이_없으면_실패한다() {
-        respond(
-                "https://api.open-meteo.com/",
-                """
-                {"current":{"temperature_2m":7.8},"daily":{"weather_code":[61],"temperature_2m_max":[8.4],
-                "temperature_2m_min":[-0.6],"precipitation_probability_max":[70]}}""");
-        assertThat(new OpenMeteoWeatherClient(http, new ObjectMapper()).fetch())
-                .isEqualTo(new Weather(8, 8, -1, 70, Sky.RAIN));
+    void 날씨를_정수로_읽고_지금_이후_첫_비를_찾는다() {
+        respond("https://api.open-meteo.com/", weather("[90,10,59,60,95]", "[61,3,3,3,71]"));
+        assertThat(weatherAt(1).fetch()).isEqualTo(new Weather(8, 8, -1, Sky.CLOUDY, new Rain(3, false)));
+    }
+
+    @Test
+    void 눈을_구분하고_지난_비는_알리지_않는다() {
+        respond("https://api.open-meteo.com/", weather("[90,10,10,10,95]", "[61,3,3,3,71]"));
+        assertThat(weatherAt(1).fetch().rain()).isEqualTo(new Rain(4, true));
+        server.reset();
+        respond("https://api.open-meteo.com/", weather("[90,10,10]", "[61,3,3]"));
+        assertThat(weatherAt(1).fetch().rain()).isNull();
     }
 
     @Test
     void 날씨_값이_없으면_실패한다() {
         respond("https://api.open-meteo.com/", "{}");
-        assertThatThrownBy(() -> new OpenMeteoWeatherClient(http, new ObjectMapper()).fetch())
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> weatherAt(1).fetch()).isInstanceOf(IllegalStateException.class);
+    }
+
+    private OpenMeteoWeatherClient weatherAt(int hour) {
+        return new OpenMeteoWeatherClient(
+                http, new ObjectMapper(), () -> LocalDate.of(2026, 12, 23).atTime(hour, 30));
+    }
+
+    private static String weather(String probabilities, String codes) {
+        return """
+                {"current":{"temperature_2m":7.8,"weather_code":3},
+                "hourly":{"precipitation_probability":%s,"weather_code":%s},
+                "daily":{"temperature_2m_max":[8.4],"temperature_2m_min":[-0.6]}}"""
+                .formatted(probabilities, codes);
     }
 
     @ParameterizedTest
