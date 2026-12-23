@@ -39,6 +39,8 @@ public class TranscriptQueryService {
         RawMeta meta = new RawMeta(
                 transcript.getAdmissionYear(),
                 transcript.getDepartmentId(),
+                transcript.getReportDepartmentId(),
+                transcript.getReportTrack(),
                 transcript.getSubMajor1Id(),
                 transcript.getSubMajor2Id(),
                 transcript.getDualMajor1Id(),
@@ -48,7 +50,7 @@ public class TranscriptQueryService {
                 transcript.getAcademicStatus(),
                 transcript.getTotalCredits(),
                 transcript.getGpa(),
-                transcript.calculateMajorGpa(),
+                transcript.calculateOriginalMajorGpa(),
                 transcript.calculateDualMajor1Gpa(),
                 transcript.getCompletedSemesters(),
                 transcript.getCreatedAt(),

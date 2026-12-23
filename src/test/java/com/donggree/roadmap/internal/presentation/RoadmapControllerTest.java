@@ -16,6 +16,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.donggree.curriculum.DepartmentView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.handler.GeneralExceptionAdvice;
 import com.donggree.global.support.RestDocsSupport;
@@ -24,6 +26,7 @@ import com.donggree.graduation.RequirementKey;
 import com.donggree.roadmap.internal.application.RoadmapCommandService;
 import com.donggree.roadmap.internal.application.RoadmapQueryService;
 import com.donggree.roadmap.internal.application.RoadmapRecommendationQueryService;
+import com.donggree.roadmap.internal.application.readmodel.FreshmanDepartments;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapReadModel;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations;
 import com.donggree.roadmap.internal.domain.RoadmapPlan;
@@ -134,7 +137,63 @@ class RoadmapControllerTest extends RestDocsSupport {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("USER403_2"));
         mockMvc.perform(get("/api/roadmap/recommendations")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/roadmap/departments")).andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/roadmap/department")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"departmentId\":100}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(queryService, commandService, recommendationQueryService);
+    }
+
+    @Test
+    void 신입생이_고를_수_있는_학과를_조회한다() throws Exception {
+        given(queryService.getFreshmanDepartments(MEMBER_ID))
+                .willReturn(new FreshmanDepartments(
+                        2027,
+                        List.of(new DepartmentView(
+                                100L, "첨단융합대학", "컴퓨터·AI학부", List.of(StudentTrack.ADVANCED, StudentTrack.GENERAL)))));
+
+        mockMvc.perform(get("/api/roadmap/departments"))
+                .andExpect(status().isOk())
+                .andDo(document(
+                        "roadmap-departments",
+                        responseFields(
+                                fieldWithPath("isSuccess").description("요청 성공 여부"),
+                                fieldWithPath("code").description("응답 코드"),
+                                fieldWithPath("message").description("응답 메시지"),
+                                fieldWithPath("result.admissionYear").description("입학년도"),
+                                fieldWithPath("result.departments[].id").description("학과 ID"),
+                                fieldWithPath("result.departments[].collegeName")
+                                        .description("단과대학명"),
+                                fieldWithPath("result.departments[].tracks")
+                                        .description("골라야 하는 과정 (ADVANCED: 심화과정, GENERAL: 일반과정, 나누지 않는 학과면 빈 배열)"),
+                                fieldWithPath("result.departments[].departmentName")
+                                        .description("학과명"))));
+    }
+
+    @Test
+    void 신입생의_학과를_바꾼다() throws Exception {
+        given(commandService.changeDepartment(MEMBER_ID, 100L, StudentTrack.ADVANCED))
+                .willReturn(result());
+
+        mockMvc.perform(put("/api/roadmap/department")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"departmentId\":100,\"track\":\"ADVANCED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.freshman.departmentName").value("컴퓨터·AI학부"))
+                .andDo(document(
+                        "roadmap-change-department",
+                        requestFields(
+                                fieldWithPath("departmentId").description("고른 학과 ID"),
+                                fieldWithPath("track")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("고른 과정 (ADVANCED: 심화과정, GENERAL: 일반과정, 과정을 나누지 않는 학과면 null)"))));
+
+        mockMvc.perform(put("/api/roadmap/department")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -204,7 +263,8 @@ class RoadmapControllerTest extends RestDocsSupport {
                                 "학문기초",
                                 List.of("자료구조 이전에 기초프로그래밍을 선이수해야 합니다."))),
                         false),
-                6);
+                0,
+                new RoadmapReadModel.Freshman(2027, 100L, "첨단융합대학", "컴퓨터·AI학부", StudentTrack.ADVANCED));
     }
 
     private static List<FieldDescriptor> plan(String prefix) {
@@ -265,6 +325,30 @@ class RoadmapControllerTest extends RestDocsSupport {
                                         .description("OTHER_TYPE일 때 실제 이수구분이나 영역"),
                                 fieldWithPath("result.courseResults[].warnings").description("이 과목 때문에 어긋난 규칙 문구"),
                                 fieldWithPath("result.completedSemesters").description("성적표의 등록 정규학기 수(계절학기 제외)"),
+                                fieldWithPath("result.freshman")
+                                        .type(JsonFieldType.OBJECT)
+                                        .optional()
+                                        .description("성적표가 없는 신입생이 고른 학과. 성적표로 판정했으면 null"),
+                                fieldWithPath("result.freshman.admissionYear")
+                                        .type(JsonFieldType.NUMBER)
+                                        .optional()
+                                        .description("입학년도"),
+                                fieldWithPath("result.freshman.departmentId")
+                                        .type(JsonFieldType.NUMBER)
+                                        .optional()
+                                        .description("학과 ID"),
+                                fieldWithPath("result.freshman.collegeName")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("단과대학명"),
+                                fieldWithPath("result.freshman.track")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("신입생이 고른 과정 (과정을 나누지 않는 학과면 null)"),
+                                fieldWithPath("result.freshman.departmentName")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("학과명"),
                                 fieldWithPath("result.accuracyWarning")
                                         .description("복수전공 2, 부전공, 편입 등 빠진 요건이 있을 수 있는지 여부")),
                         plan("result.plan."))

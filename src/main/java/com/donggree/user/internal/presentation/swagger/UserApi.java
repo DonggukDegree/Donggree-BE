@@ -22,7 +22,7 @@ public interface UserApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 회원"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
                 responseCode = "409",
-                description = "이미 온보딩 완료, 학번 중복, 관리자의 학생 외 유형 선택")
+                description = "이미 온보딩 완료, 관리자의 학생 외 유형 선택")
     })
     ApiResponse<Void> completeOnboarding(@Parameter(hidden = true) Long memberId, OnboardingRequest request);
 
@@ -43,7 +43,7 @@ public interface UserApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 회원"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
                 responseCode = "409",
-                description = "온보딩 미완료, 본인 인증 후 변경 불가, 학번 중복, 회원 유형 변경 불가(USER409_5)")
+                description = "온보딩 미완료, 본인 인증 후 변경 불가, 회원 유형 변경 불가(USER409_5)")
     })
     ApiResponse<UserInfoResponse> updateUserInfo(
             @Parameter(hidden = true) Long memberId, UserInfoUpdateRequest request);

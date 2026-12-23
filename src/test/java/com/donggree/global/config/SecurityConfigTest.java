@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.global.auth.JwtProperties;
 import com.donggree.global.auth.JwtTokenProvider;
+import com.donggree.transcript.internal.application.ReportDepartmentService;
 import com.donggree.transcript.internal.application.TranscriptCommandService;
 import com.donggree.transcript.internal.application.query.TranscriptQueryService;
 import com.donggree.user.UserIdentityService;
@@ -327,6 +328,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private TranscriptCommandService transcriptCommandService;
+
+    @MockitoBean
+    private ReportDepartmentService reportDepartmentService;
 
     @MockitoBean
     private CurriculumLookupService curriculumLookupService;

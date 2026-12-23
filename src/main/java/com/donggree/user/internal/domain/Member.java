@@ -31,7 +31,8 @@ public class Member extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "student_id", unique = true, length = 10)
+    /** 직접 입력한 학번. PDF 본인 인증을 마친 회원끼리만 겹칠 수 없다(부분 유니크 인덱스). */
+    @Column(name = "student_id", length = 10)
     private String studentId;
 
     @Column(length = 5)
@@ -253,7 +254,6 @@ public class Member extends BaseEntity {
     /**
      * 회원 탈퇴를 처리한다.
      * deletedAt을 현재 시각으로 기록하고, 이름·닉네임·이메일·프로필·학번·학교 이메일·본인 인증을 즉시 비운다.
-     * studentId를 null로 초기화하여 unique 제약 충돌도 방지한다.
      * 카카오 회원번호와 정지 종료 시각은 재가입을 통한 정지 회피를 막기 위해 남긴다(1년 뒤 회원번호 파기).
      * 회원 유형·온보딩·교직원 승인·담당 학과도 초기화한다. 관리자 지정(SUPER_ADMIN)은 회원 유형이 아니므로 유지한다.
      * 이미 탈퇴한 회원이면 {@link IllegalStateException}을 던진다.

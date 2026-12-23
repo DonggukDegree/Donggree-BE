@@ -11,6 +11,7 @@ import com.donggree.user.internal.domain.enums.Role;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +54,16 @@ public class UserLookupServiceImpl implements UserLookupService {
         if (!isDonggukStudent(memberId)) {
             throw new GeneralException(UserErrorCode.DONGGUK_STUDENT_ONLY);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Integer> findAdmissionYear(Long memberId) {
+        return memberRepository
+                .findById(memberId)
+                .map(Member::getStudentId)
+                .filter(studentId -> studentId.matches("\\d{10}"))
+                .map(studentId -> Integer.valueOf(studentId.substring(0, 4)));
     }
 
     /** 탈퇴 회원은 엔티티의 삭제 제외 조건으로 조회되지 않아 결과에서 빠진다. */
