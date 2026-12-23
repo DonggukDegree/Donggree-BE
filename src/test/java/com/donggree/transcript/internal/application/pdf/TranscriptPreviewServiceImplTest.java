@@ -48,7 +48,7 @@ class TranscriptPreviewServiceImplTest {
     void 저장_경로와_같은_파서와_판정_입력_사용(String fixture) throws Exception {
         given(extractor.extract(pdf)).willReturn(fixture(fixture));
         var preview = service.preview(pdf);
-        var command = new TranscriptCommandService(repository, reader, identity);
+        var command = new TranscriptCommandService(repository, reader, identity, event -> {});
         var parsed = command.parseTranscript(pdf);
         var data = command.buildCreateData(
                 1L,

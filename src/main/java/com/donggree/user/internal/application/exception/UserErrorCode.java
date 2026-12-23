@@ -19,7 +19,7 @@ public enum UserErrorCode implements BaseErrorCode {
 
     ALREADY_ONBOARDED(HttpStatus.CONFLICT, "USER409_1", "이미 온보딩이 완료된 회원입니다."),
 
-    DUPLICATE_STUDENT_ID(HttpStatus.CONFLICT, "USER409_2", "이미 사용 중인 학번입니다."),
+    DUPLICATE_STUDENT_ID(HttpStatus.CONFLICT, "USER409_2", "이미 다른 계정에서 본인 인증한 학번입니다."),
 
     IDENTITY_ALREADY_VERIFIED(HttpStatus.CONFLICT, "USER409_3", "본인 인증 완료 후에는 학번과 이름을 변경할 수 없습니다."),
 

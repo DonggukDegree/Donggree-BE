@@ -2,6 +2,7 @@ package com.donggree.user;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 다른 모듈에서 회원 상태를 조회하기 위한 공개 인터페이스.
@@ -39,6 +40,14 @@ public interface UserLookupService {
      * @throws com.donggree.global.apiPayload.exception.GeneralException 동국대 학생이 아닌 경우
      */
     void requireDonggukStudent(Long memberId);
+
+    /**
+     * 학번 앞 네 자리로 입학년도를 읽는다. 회원이 직접 입력한 학번이라 본인 인증 전에는 실제와 다를 수 있다.
+     * 학번이 없는 회원과 탈퇴한 회원은 빈 Optional을 반환한다.
+     *
+     * @param memberId 확인할 회원 ID
+     */
+    Optional<Integer> findAdmissionYear(Long memberId);
 
     /**
      * 회원 표시 정보를 한 번에 조회한다. 탈퇴했거나 없는 회원은 결과에 넣지 않으며,

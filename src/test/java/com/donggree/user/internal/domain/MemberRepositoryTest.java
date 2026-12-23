@@ -1,6 +1,7 @@
 package com.donggree.user.internal.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.global.config.QueryDslConfig;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 
 // QueryDslConfig는 CourseClassificationRepository의 QueryDSL 커스텀 구현(JPAQueryFactory 의존)을
 // @DataJpaTest 컨텍스트에 제공하기 위해 import한다. (Spring Data가 전체 리포지토리를 초기화하므로 필요)
@@ -36,14 +38,34 @@ class MemberRepositoryTest {
     }
 
     @Test
-    void 학번이_저장된_회원이_있는지_확인한다() {
-        Member member = Member.registerKakaoMember("kakao-123", "alice@example.com");
+    void 인증_전에는_같은_학번을_허용하고_본인_인증한_다른_회원만_찾는다() {
+        Member verified = student("kakao-1");
+        verified.verifyIdentity();
+        memberRepository.saveAndFlush(verified);
+        Member unverified = memberRepository.saveAndFlush(student("kakao-2"));
+
+        assertThat(memberRepository.existsByStudentIdAndIdentityVerifiedTrueAndIdNot("2023123456", unverified.getId()))
+                .isTrue();
+        assertThat(memberRepository.existsByStudentIdAndIdentityVerifiedTrueAndIdNot("2023123456", verified.getId()))
+                .isFalse();
+    }
+
+    @Test
+    void 같은_학번으로_두_회원이_본인_인증하면_DB가_막는다() {
+        Member first = student("kakao-1");
+        first.verifyIdentity();
+        memberRepository.saveAndFlush(first);
+        Member second = memberRepository.saveAndFlush(student("kakao-2"));
+
+        second.verifyIdentity();
+
+        assertThatThrownBy(memberRepository::flush).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private static Member student(String oauthId) {
+        Member member = Member.registerKakaoMember(oauthId, oauthId + "@example.com");
         member.completeOnboarding(MemberType.STUDENT, "2023123456", "하승연", LocalDateTime.now());
-        memberRepository.save(member);
-
-        boolean exists = memberRepository.existsByStudentId("2023123456");
-
-        assertThat(exists).isTrue();
+        return member;
     }
 
     // --- soft-delete 필터링 테스트 ---
