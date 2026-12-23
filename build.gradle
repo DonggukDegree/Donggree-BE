@@ -125,6 +125,8 @@ spotless {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 통합 테스트가 띄우는 스프링 컨텍스트가 늘어 기본 512MB로는 모자란다.
+	maxHeapSize = '1g'
 	outputs.dir snippetsDir
 }
 
