@@ -11,10 +11,8 @@ import com.donggree.transcript.TranscriptLookupService;
 import com.donggree.user.UserLookupService;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -61,15 +59,8 @@ class RoadmapStudents {
                 .map(departmentId -> new NewStudent(admissionYear, departmentId));
     }
 
-    /** 입학년도에 적용할 졸업 요건이 있는 학과. 일반과정과 심화과정 중 하나만 있어도 고를 수 있다. */
+    /** 입학년도에 적용할 졸업 요건이 있는 학과. 심화과정과 일반과정 중 하나만 있어도 고를 수 있다. */
     List<DepartmentView> findDepartments(int admissionYear) {
-        return Stream.of(false, true)
-                .flatMap(certified ->
-                        curriculumLookupService.findDepartmentsWithRequirementSet(admissionYear, certified).stream())
-                .distinct()
-                .sorted(Comparator.comparing(DepartmentView::collegeName)
-                        .thenComparing(DepartmentView::departmentName)
-                        .thenComparing(DepartmentView::id))
-                .toList();
+        return curriculumLookupService.findDepartmentsWithRequirementSet(admissionYear);
     }
 }

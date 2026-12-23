@@ -207,11 +207,9 @@ class CurriculumLookupServiceImplTest {
     }
 
     @Test
-    void 입학년도와_과정에_맞는_세트가_있는_학과만_단과대와_함께_준다() {
-        RequirementSet advancedOnly =
-                RequirementSet.create(200L, 2023, 2025, RequirementTrack.ADVANCED, 1, null, null, true);
+    void 입학년도에_맞는_세트가_과정과_관계없이_있는_학과를_단과대와_함께_한_번씩_준다() {
         given(requirementSetRepository.findByActiveTrueAndYearStartLessThanEqualAndYearEndGreaterThanEqual(2023, 2023))
-                .willReturn(List.of(set(1L, RequirementTrack.ALL), advancedOnly));
+                .willReturn(List.of(set(1L, RequirementTrack.GENERAL), set(2L, RequirementTrack.ADVANCED)));
         Department department = Department.create(10L, "컴퓨터·AI학부");
         ReflectionTestUtils.setField(department, "id", DEPARTMENT_ID);
         College college = College.create("첨단융합대학");
@@ -219,7 +217,7 @@ class CurriculumLookupServiceImplTest {
         given(departmentRepository.findAllById(List.of(DEPARTMENT_ID))).willReturn(List.of(department));
         given(collegeRepository.findAllById(List.of(10L))).willReturn(List.of(college));
 
-        assertThat(service.findDepartmentsWithRequirementSet(2023, false))
+        assertThat(service.findDepartmentsWithRequirementSet(2023))
                 .containsExactly(new DepartmentView(DEPARTMENT_ID, "첨단융합대학", "컴퓨터·AI학부"));
     }
 }

@@ -67,12 +67,12 @@ class ReportDepartmentServiceTest {
                 false));
         transcript.addCourseRecord("2023-1", "전공", null, "MAJ0001", "전공", 3, Grade.A_ZERO, false);
         given(transcripts.findByMemberId(MEMBER_ID)).willReturn(Optional.of(transcript));
-        given(curriculum.findDepartmentsWithRequirementSet(2023, true))
+        given(curriculum.findDepartmentsWithRequirementSet(2023))
                 .willReturn(List.of(department(ORIGINAL), department(DUAL), department(OTHER)));
     }
 
     @Test
-    void 학생의_년도와_과정에_맞는_학과를_주되_복수전공은_뺀다() {
+    void 학생의_년도에_맞는_학과를_주되_복수전공은_뺀다() {
         assertThat(service.findSelectable(MEMBER_ID))
                 .extracting(DepartmentView::id)
                 .containsExactly(ORIGINAL, OTHER);

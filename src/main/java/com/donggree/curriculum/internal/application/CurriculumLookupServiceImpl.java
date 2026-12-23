@@ -179,12 +179,10 @@ public class CurriculumLookupServiceImpl implements CurriculumLookupService {
     }
 
     @Override
-    public List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear, boolean engineeringCertified) {
-        RequirementTrack track = RequirementTrack.ofStudent(engineeringCertified);
+    public List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear) {
         List<Long> departmentIds = requirementSetRepository
                 .findByActiveTrueAndYearStartLessThanEqualAndYearEndGreaterThanEqual(admissionYear, admissionYear)
                 .stream()
-                .filter(set -> set.appliesTo(admissionYear, track))
                 .map(RequirementSet::getDepartmentId)
                 .distinct()
                 .toList();

@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.donggree.curriculum.CurriculumLookupService;
+import com.donggree.curriculum.RequirementSetView;
 import com.donggree.transcript.CourseRecordView;
 import com.donggree.transcript.internal.domain.enums.Grade;
 import com.donggree.transcript.internal.domain.transcript.CourseRecord;
@@ -15,13 +18,41 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TranscriptLookupServiceImplTest {
 
     private final TranscriptRepository repository = mock(TranscriptRepository.class);
+    private final CurriculumLookupService curriculum = mock(CurriculumLookupService.class);
     private final TranscriptLookupServiceImpl service =
-            new TranscriptLookupServiceImpl(repository, new TranscriptViewMapper(new ObjectMapper()));
+            new TranscriptLookupServiceImpl(repository, new TranscriptViewMapper(new ObjectMapper()), curriculum);
+
+    @ParameterizedTest
+    @CsvSource({"true,true,true", "false,true,true", "true,false,false", "false,false,false"})
+    void 직접_고른_학과는_성적표의_공학인증_여부와_관계없이_심화과정을_먼저_쓴다(boolean certified, boolean hasAdvanced, boolean expected) {
+        Transcript transcript = givenTranscript("{}");
+        given(transcript.isEngineeringCertified()).willReturn(certified);
+        given(transcript.getAdmissionYear()).willReturn(2024);
+        given(transcript.getReportDepartmentId()).willReturn(300L);
+        given(curriculum.findActiveRequirementSet(300L, 2024, true))
+                .willReturn(hasAdvanced ? Optional.of(new RequirementSetView(1L, 300L, 2020, 2025)) : Optional.empty());
+
+        assertThat(service.findByMemberId(1L).orElseThrow().engineeringCertified())
+                .isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 학과를_바꾸지_않았으면_성적표의_공학인증_여부를_따른다(boolean certified) {
+        Transcript transcript = givenTranscript("{}");
+        given(transcript.isEngineeringCertified()).willReturn(certified);
+        given(transcript.getReportDepartmentId()).willReturn(null);
+
+        assertThat(service.findByMemberId(1L).orElseThrow().engineeringCertified())
+                .isEqualTo(certified);
+        verifyNoInteractions(curriculum);
+    }
 
     @Test
     void 저장된_복수1_합격_결과를_주전공과_분리해서_전달한다() {

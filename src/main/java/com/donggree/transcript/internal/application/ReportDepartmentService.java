@@ -23,7 +23,7 @@ public class ReportDepartmentService {
     private final CurriculumLookupService curriculumLookupService;
     private final ApplicationEventPublisher eventPublisher;
 
-    /** 학생의 교육과정 적용년도와 과정에 맞는 졸업 요건이 있는 학과. 복수전공 중인 학과는 뺀다. */
+    /** 학생의 교육과정 적용년도에 맞는 졸업 요건이 있는 학과. 심화과정과 일반과정 중 하나만 있어도 고를 수 있다. 복수전공 중인 학과는 뺀다. */
     @Transactional(readOnly = true)
     public List<DepartmentView> findSelectable(Long memberId) {
         return selectable(findTranscript(memberId));
@@ -52,9 +52,7 @@ public class ReportDepartmentService {
     }
 
     private List<DepartmentView> selectable(Transcript transcript) {
-        return curriculumLookupService
-                .findDepartmentsWithRequirementSet(transcript.getAdmissionYear(), transcript.isEngineeringCertified())
-                .stream()
+        return curriculumLookupService.findDepartmentsWithRequirementSet(transcript.getAdmissionYear()).stream()
                 .filter(department -> !department.id().equals(transcript.getDualMajor1Id())
                         && !department.id().equals(transcript.getDualMajor2Id()))
                 .toList();

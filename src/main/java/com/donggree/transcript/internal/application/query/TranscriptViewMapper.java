@@ -25,6 +25,11 @@ public class TranscriptViewMapper {
     private final ObjectMapper objectMapper;
 
     public TranscriptView toView(Transcript t) {
+        return toView(t, t.isEngineeringCertified());
+    }
+
+    /** @param advancedTrack 주전공을 심화과정 요건으로 판정할지 여부 */
+    TranscriptView toView(Transcript t, boolean advancedTrack) {
         JsonNode meta = readMeta(t.getId(), t.getRawData());
         List<CourseRecordView> records =
                 t.getCourseRecords().stream().map(this::toCourseRecordView).toList();
@@ -38,7 +43,7 @@ public class TranscriptViewMapper {
                 t.getSubMajor2Id(),
                 t.getAdmissionYear(),
                 t.getStudentType(),
-                t.isEngineeringCertified(),
+                advancedTrack,
                 t.getTotalCredits(),
                 t.getGpa(),
                 t.getEnglishLevel(),

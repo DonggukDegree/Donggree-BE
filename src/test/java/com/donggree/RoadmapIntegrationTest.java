@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
@@ -146,8 +145,7 @@ class RoadmapIntegrationTest {
         commands.changeDepartment(7L, 100L);
         commands.save(7L, plan("자료구조"));
 
-        given(curriculum.findDepartmentsWithRequirementSet(anyInt(), anyBoolean()))
-                .willReturn(List.of());
+        given(curriculum.findDepartmentsWithRequirementSet(anyInt())).willReturn(List.of());
         assertError(() -> queries.getRoadmap(7L), RoadmapErrorCode.DEPARTMENT_REQUIRED);
 
         freshman(7L);
@@ -188,7 +186,7 @@ class RoadmapIntegrationTest {
     private void freshman(Long memberId) {
         int year = LocalDate.now(ZoneId.of("Asia/Seoul")).getYear() + 1;
         given(users.findAdmissionYear(memberId)).willReturn(Optional.of(year));
-        given(curriculum.findDepartmentsWithRequirementSet(year, false))
+        given(curriculum.findDepartmentsWithRequirementSet(year))
                 .willReturn(List.of(new DepartmentView(100L, "대학", "학과1"), new DepartmentView(200L, "대학", "학과2")));
     }
 

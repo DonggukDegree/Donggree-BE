@@ -142,7 +142,7 @@ class RoadmapRecommendationQueryServiceTest {
         given(users.findAdmissionYear(MEMBER_ID)).willReturn(Optional.of(nextYear));
         given(roadmaps.findById(MEMBER_ID)).willReturn(Optional.of(roadmap));
         given(curriculum.findDepartmentNamesByIds(List.of(DEPARTMENT_ID))).willReturn(Map.of(DEPARTMENT_ID, "컴퓨터공학전공"));
-        given(curriculum.findDepartmentsWithRequirementSet(nextYear, false))
+        given(curriculum.findDepartmentsWithRequirementSet(nextYear))
                 .willReturn(List.of(new DepartmentView(DEPARTMENT_ID, "AI융합대학", "컴퓨터공학전공")));
         departmentTrends(1, trend(1, "CSC4001"));
         given(graduation.findRequirementKeys(eq(student), anyList())).willReturn(Map.of("CSC4001", MAJOR));

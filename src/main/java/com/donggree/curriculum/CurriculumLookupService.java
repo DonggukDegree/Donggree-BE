@@ -39,8 +39,8 @@ public interface CurriculumLookupService {
     Optional<RequirementSetView> findActiveRequirementSet(
             Long departmentId, int admissionYear, boolean engineeringCertified);
 
-    /** 입학년도와 과정에 적용할 활성 졸업 요건 세트가 있는 학과를 단과대, 학과 이름순으로 조회한다. */
-    List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear, boolean engineeringCertified);
+    /** 입학년도에 적용할 활성 졸업 요건 세트가 과정과 관계없이 하나라도 있는 학과를 단과대, 학과 이름순으로 조회한다. */
+    List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear);
 
     /** requirement_set_id에 속한 졸업 규칙 전체를 조회한다. */
     List<GraduationRuleView> findGraduationRules(Long requirementSetId);

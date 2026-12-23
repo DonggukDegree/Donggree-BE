@@ -77,13 +77,14 @@ public interface TranscriptApi {
 
     @Operation(
             summary = "졸업 요건을 확인할 학과 목록 조회",
-            description = "학생의 교육과정 적용년도와 과정에 맞는 졸업 요건이 있는 학과를 단과대, 학과 이름순으로 조회한다. 복수전공 중인 학과는 빠진다.")
+            description = "학생의 교육과정 적용년도에 맞는 졸업 요건이 있는 학과를 단과대, 학과 이름순으로 조회한다. 복수전공 중인 학과는 빠진다.")
     ApiResponse<List<ReportDepartmentResponse>> getReportDepartments(@Parameter(hidden = true) Long memberId);
 
     @Operation(
             summary = "졸업 요건을 확인할 학과 변경",
-            description = "성적표의 원래 학과는 그대로 두고 졸업 요건 기준만 바꾼다. 제1전공 과목은 모두 이수구분 일교, 이수영역 자선이 되고 수강 로드맵에 담은 과목은 비워진다. "
-                    + "departmentId가 null이면 원래 학과와 이수구분, 이수영역으로 되돌린다. 고를 수 없는 학과면 400(TRANSCRIPT400_6)을 반환한다.")
+            description =
+                    "성적표의 원래 학과는 그대로 두고 졸업 요건 기준만 바꾼다. 고른 학과의 심화과정 요건을 먼저 쓰고, 없으면 일반과정 요건을 쓴다. 제1전공 과목은 모두 이수구분 일교, 이수영역 자선이 되고 수강 로드맵에 담은 과목은 비워진다. "
+                            + "departmentId가 null이면 원래 학과와 이수구분, 이수영역으로 되돌린다. 고를 수 없는 학과면 400(TRANSCRIPT400_6)을 반환한다.")
     ApiResponse<TranscriptReportResponse> changeReportDepartment(
             @Parameter(hidden = true) Long memberId, ReportDepartmentRequest request);
 }
