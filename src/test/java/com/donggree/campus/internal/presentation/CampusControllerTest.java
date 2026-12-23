@@ -15,6 +15,7 @@ import com.donggree.campus.internal.domain.AcademicEvent;
 import com.donggree.campus.internal.domain.Cafeteria;
 import com.donggree.campus.internal.domain.Meal;
 import com.donggree.campus.internal.domain.ReadingRoom;
+import com.donggree.campus.internal.domain.ReadingRoom.Library;
 import com.donggree.campus.internal.domain.Weather;
 import com.donggree.campus.internal.domain.Weather.Sky;
 import com.donggree.global.support.RestDocsSupport;
@@ -37,7 +38,7 @@ class CampusControllerTest extends RestDocsSupport {
         given(board.read())
                 .willReturn(new CampusReadModel(
                         new Weather(8, 8, 1, 20, Sky.CLEAR),
-                        List.of(new ReadingRoom("IF Zone", 78, 79)),
+                        List.of(new ReadingRoom(Library.CENTRAL, "IF Zone", 2, 78, 79)),
                         List.of(new CafeteriaMenu(
                                 Cafeteria.SANGNOK_3,
                                 List.of(new Meal("중식", "집밥", "7,000원", List.of("삼겹살김치찜", "통살새우까스"))))),
@@ -59,7 +60,10 @@ class CampusControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.weather.rainChance").description("오늘 강수 확률(%)"),
                                 fieldWithPath("result.weather.sky")
                                         .description("CLEAR, CLOUDY, FOG, RAIN, SNOW, THUNDER"),
+                                fieldWithPath("result.readingRooms[].library")
+                                        .description("CENTRAL(중앙도서관), LAW(법학도서관)"),
                                 fieldWithPath("result.readingRooms[].name").description("열람실 이름"),
+                                fieldWithPath("result.readingRooms[].floor").description("층"),
                                 fieldWithPath("result.readingRooms[].available").description("빈자리 수"),
                                 fieldWithPath("result.readingRooms[].total").description("전체 좌석 수"),
                                 fieldWithPath("result.cafeterias[].id")

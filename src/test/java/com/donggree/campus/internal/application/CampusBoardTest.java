@@ -10,6 +10,7 @@ import com.donggree.campus.internal.domain.AcademicEvent;
 import com.donggree.campus.internal.domain.Cafeteria;
 import com.donggree.campus.internal.domain.Meal;
 import com.donggree.campus.internal.domain.ReadingRoom;
+import com.donggree.campus.internal.domain.ReadingRoom.Library;
 import com.donggree.campus.internal.domain.Weather;
 import com.donggree.campus.internal.domain.Weather.Sky;
 import java.time.LocalDate;
@@ -45,7 +46,7 @@ class CampusBoardTest {
         assertThat(board.read().readingRooms()).isEmpty();
 
         given(weatherClient.fetch()).willThrow(new IllegalStateException());
-        given(roomClient.fetch()).willReturn(List.of(new ReadingRoom("IF Zone", 1, 2)));
+        given(roomClient.fetch()).willReturn(List.of(new ReadingRoom(Library.CENTRAL, "IF Zone", 2, 1, 2)));
         given(coop.fetch(any())).willThrow(new IllegalStateException());
         given(dflex.fetch(any())).willReturn(Map.of(Cafeteria.DFLEX, MEALS));
         board.refreshWeather();

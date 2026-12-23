@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.donggree.campus.internal.domain.AcademicEvent;
 import com.donggree.campus.internal.domain.ReadingRoom;
+import com.donggree.campus.internal.domain.ReadingRoom.Library;
 import com.donggree.campus.internal.domain.Weather;
 import com.donggree.campus.internal.domain.Weather.Sky;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -56,10 +57,13 @@ class CampusClientsTest {
                 "https://lib.dongguk.edu/",
                 """
                 {"data":{"list":[
-                {"name":"IF Zone","branch":{"id":1},"seats":{"total":79,"available":78}},
+                {"name":"IF Zone","floor":2,"roomType":{"id":12},"branch":{"id":1},"seats":{"total":79,"available":78}},
+                {"name":"보덕열람실","floor":1,"roomType":{"id":16},"branch":{"id":1},"seats":{"total":153,"available":127}},
                 {"name":"세스코열람실","branch":{"id":3},"seats":{"total":258,"available":252}}]}}""");
         assertThat(new LibraryReadingRoomClient(http, new ObjectMapper()).fetch())
-                .containsExactly(new ReadingRoom("IF Zone", 78, 79));
+                .containsExactly(
+                        new ReadingRoom(Library.CENTRAL, "IF Zone", 2, 78, 79),
+                        new ReadingRoom(Library.LAW, "보덕열람실", 1, 127, 153));
     }
 
     @Test
