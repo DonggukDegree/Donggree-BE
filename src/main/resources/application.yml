@@ -93,6 +93,13 @@ app:
   features:
     # 수강 로드맵 API(/api/roadmap)
     roadmap: ${FEATURE_ROADMAP:false}
+    # 회원 알림과 웹 푸시(/api/notifications)
+    notification: ${FEATURE_NOTIFICATION:false}
+  # 웹 푸시 키(VAPID). 비우면 알림 목록만 쌓고 기기로는 보내지 않는다. 개인 키는 비밀값이다.
+  web-push:
+    public-key: ${WEB_PUSH_PUBLIC_KEY:}
+    private-key: ${WEB_PUSH_PRIVATE_KEY:}
+    subject: ${WEB_PUSH_SUBJECT:https://donggree.site}
   # 공용 이미지 저장소(global.storage). disk(기본, 로컬·홈서버 디스크) 또는 r2(Cloudflare R2, 버킷 하나에 용도별 폴더).
   # 이미지 주소는 public-url 뒤에 저장 키(예: club/banners/UUID.webp)를 붙인다. R2는 버킷에 연결한 공개 도메인(https://.../)을 넣는다.
   # 이전 이름(CLUB_IMAGE_*·CLUB_R2_*)도 새 이름이 없을 때 그대로 읽는다.
