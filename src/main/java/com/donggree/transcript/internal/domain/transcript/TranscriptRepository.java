@@ -151,6 +151,11 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
     @Query("SELECT t.completedSemesters FROM Transcript t WHERE t.memberId = :memberId")
     Optional<Integer> findCompletedSemestersByMemberId(@Param("memberId") Long memberId);
 
+    /** 회원별 등록 정규학기 수만 읽는다(삭제된 성적표 제외). */
+    @Query("select t.memberId, t.completedSemesters from Transcript t where t.memberId in :memberIds")
+    java.util.List<Object[]> findCompletedSemestersByMemberIds(
+            @Param("memberIds") java.util.Collection<Long> memberIds);
+
     @Query("SELECT t FROM Transcript t LEFT JOIN FETCH t.courseRecords WHERE t.id = :id")
     Optional<Transcript> findWithCourseRecordsById(@Param("id") Long id);
 

@@ -78,6 +78,18 @@ class TranscriptRepositoryTest {
     }
 
     @Test
+    void 회원별_이수_학기_수는_삭제된_성적표를_빼고_요청한_회원만_돌려준다() {
+        saveTranscript(1L).markAsDeleted(LocalDateTime.now());
+        saveTranscript(2L);
+        saveTranscript(3L);
+        transcriptRepository.flush();
+        entityManager.clear();
+
+        assertThat(transcriptRepository.findCompletedSemestersByMemberIds(List.of(1L, 2L)))
+                .containsExactly(new Object[] {2L, 4});
+    }
+
+    @Test
     void 학과를_바꾼_회원의_익명_복사는_원래_이수구분과_영역을_남긴다() {
         Transcript transcript = saveTranscript(1L);
         transcript.addCourseRecord("2023-2", "전공", "전문", "CSE2001", "알고리즘", 3, Grade.B_PLUS, false);

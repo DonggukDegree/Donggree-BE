@@ -24,11 +24,18 @@ public record ReviewResponse(
                 review.content(),
                 review.createdAt(),
                 review.updatedAt(),
-                new Author(review.authorNickname(), review.authorProfileUrl(), review.authorStaff()),
+                new Author(
+                        review.authorNickname(),
+                        review.authorProfileUrl(),
+                        review.authorStaff(),
+                        review.authorGrowthStage()),
                 review.mine(),
                 review.hidden());
     }
 
-    /** @param staff 승인된 교직원 작성자인지(교직원 배지). 탈퇴한 작성자는 false */
-    public record Author(String nickname, String profileUrl, boolean staff) {}
+    /**
+     * @param staff 승인된 교직원 작성자인지(교직원 배지). 탈퇴한 작성자는 false
+     * @param growthStage 프로필 이미지로 쓰는 성장 단계(1~4). 탈퇴한 작성자는 null이고 기본 아바타로 표시한다
+     */
+    public record Author(String nickname, String profileUrl, boolean staff, Integer growthStage) {}
 }
