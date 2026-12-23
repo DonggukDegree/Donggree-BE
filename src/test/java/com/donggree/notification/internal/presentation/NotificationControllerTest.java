@@ -107,6 +107,21 @@ class NotificationControllerTest extends RestDocsSupport {
     }
 
     @Test
+    void 알림을_지운다() throws Exception {
+        mockMvc.perform(delete("/api/notifications/{notificationId}", 3))
+                .andExpect(status().isOk())
+                .andDo(document(
+                        "notification-delete",
+                        pathParameters(parameterWithName("notificationId").description("알림 ID"))));
+        verify(notificationService).delete(MEMBER_ID, 3L);
+
+        mockMvc.perform(delete("/api/notifications"))
+                .andExpect(status().isOk())
+                .andDo(document("notification-delete-all"));
+        verify(notificationService).deleteAll(MEMBER_ID);
+    }
+
+    @Test
     void 수신_설정을_조회하고_한_항목을_바꾼다() throws Exception {
         var defaults = NotificationPreferences.from(List.of()).values();
         given(notificationService.getSettings(MEMBER_ID)).willReturn(defaults);
@@ -119,8 +134,8 @@ class NotificationControllerTest extends RestDocsSupport {
                 .andExpect(jsonPath("$.result.settings.MARKETING").value(false))
                 .andDo(document(
                         "notification-settings",
-                        responseFields(envelope(subsectionWithPath("result.settings")
-                                .description("항목별 켜짐 여부. ALL은 전체, NIGHT는 야간 수신")))));
+                        responseFields(
+                                envelope(subsectionWithPath("result.settings").description("항목별 켜짐 여부. ALL은 전체")))));
         mockMvc.perform(put("/api/notifications/settings/{topic}", "MARKETING")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"on\":true}"))

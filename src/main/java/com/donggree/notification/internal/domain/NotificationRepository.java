@@ -28,7 +28,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     Optional<Notification> findByMemberIdAndDedupKey(Long memberId, String dedupKey);
 
-    List<Notification> findByMemberIdOrderByIdDesc(Long memberId, Limit limit);
+    List<Notification> findByMemberIdAndDeletedAtIsNullOrderByIdDesc(Long memberId, Limit limit);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Notification n SET n.readAt = :at WHERE n.memberId = :memberId AND n.id = :id AND n.readAt IS NULL")
@@ -37,6 +37,16 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Notification n SET n.readAt = :at WHERE n.memberId = :memberId AND n.readAt IS NULL")
     int markAllRead(@Param("memberId") Long memberId, @Param("at") LocalDateTime at);
+
+    /** 목록에서만 뺀다. 행을 남겨 같은 소식이 다시 만들어지지 않게 한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            "UPDATE Notification n SET n.deletedAt = :at WHERE n.memberId = :memberId AND n.id = :id AND n.deletedAt IS NULL")
+    int hide(@Param("memberId") Long memberId, @Param("id") Long id, @Param("at") LocalDateTime at);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Notification n SET n.deletedAt = :at WHERE n.memberId = :memberId AND n.deletedAt IS NULL")
+    int hideAll(@Param("memberId") Long memberId, @Param("at") LocalDateTime at);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM Notification n WHERE n.memberId = :memberId")

@@ -158,6 +158,22 @@ class NotificationFlowTest {
     }
 
     @Test
+    void 지우면_본인_목록에서만_빠지고_같은_소식은_다시_오지_않는다() {
+        sender.send(12L, message("first"));
+        sender.send(12L, message("second"));
+        Long id = notificationService.getNotifications(12L).getFirst().id();
+        notificationService.delete(13L, id);
+        assertThat(notificationService.getNotifications(12L)).hasSize(2);
+        notificationService.delete(12L, id);
+        assertThat(notificationService.getNotifications(12L)).hasSize(1);
+        notificationService.deleteAll(12L);
+        assertThat(notificationService.getNotifications(12L)).isEmpty();
+
+        sender.send(12L, message("second"));
+        assertThat(notificationService.getNotifications(12L)).isEmpty();
+    }
+
+    @Test
     void 같은_기기는_마지막에_로그인한_회원의_것이_되고_기기는_10대까지_둔다() {
         subscribe(9L, "same");
         subscribe(10L, "same");
@@ -183,7 +199,7 @@ class NotificationFlowTest {
     void 보관_기간이_지나면_지우고_탈퇴하면_모두_지운다() {
         sender.send(11L, message("old"));
         subscribe(11L, "k");
-        notificationService.changeSetting(11L, NotificationTopic.NIGHT, true);
+        notificationService.changeSetting(11L, NotificationTopic.MARKETING, true);
         assertThat(notificationService.deleteExpired()).isZero();
         given(clock.now()).willReturn(NOON.plusDays(91));
         assertThat(notificationService.deleteExpired()).isEqualTo(1);

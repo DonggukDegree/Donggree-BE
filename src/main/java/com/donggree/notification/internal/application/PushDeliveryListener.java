@@ -4,7 +4,6 @@ import com.donggree.notification.internal.application.event.NotificationCreatedE
 import com.donggree.notification.internal.domain.Notification;
 import com.donggree.notification.internal.domain.NotificationPreferences;
 import com.donggree.notification.internal.domain.NotificationRepository;
-import com.donggree.notification.internal.domain.NotificationSettingRepository;
 import com.donggree.notification.internal.domain.PushSubscription;
 import com.donggree.notification.internal.domain.PushSubscriptionRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +23,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class PushDeliveryListener {
 
     private final NotificationRepository notificationRepository;
-    private final NotificationSettingRepository settingRepository;
     private final PushSubscriptionRepository subscriptionRepository;
     private final PushClient pushClient;
     private final NotificationClock clock;
@@ -37,10 +35,7 @@ public class PushDeliveryListener {
                 notificationRepository.findById(event.notificationId()).orElse(null);
         if (notification == null) return;
         Long memberId = notification.getMemberId();
-        if (!NotificationPreferences.from(settingRepository.findByKeyMemberId(memberId))
-                .allowsPushAt(clock.now().toLocalTime())) {
-            return;
-        }
+        if (!NotificationPreferences.allowsPushAt(clock.now().toLocalTime())) return;
         for (PushSubscription device : subscriptionRepository.findByMemberIdOrderByCreatedAtDescIdDesc(memberId)) {
             if (pushClient.push(device, notification) == PushClient.Result.GONE) {
                 subscriptionRepository.deleteById(device.getId());

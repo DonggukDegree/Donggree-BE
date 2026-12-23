@@ -7,6 +7,8 @@ CREATE TABLE public.notification (
     link character varying(200) NOT NULL,
     dedup_key character varying(100) NOT NULL,
     read_at timestamp(6) without time zone,
+    -- 회원이 지운 시각. 같은 소식을 다시 만들지 않도록 행은 보관 기간까지 남긴다.
+    deleted_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT notification_pkey PRIMARY KEY (id),
     CONSTRAINT notification_member_id_dedup_key_key UNIQUE (member_id, dedup_key)
@@ -15,7 +17,7 @@ CREATE TABLE public.notification (
 CREATE INDEX idx_notification_member_id ON public.notification USING btree (member_id, id DESC);
 CREATE INDEX idx_notification_created_at ON public.notification USING btree (created_at);
 
--- 회원이 직접 바꾼 항목만 저장한다. changed_at은 마케팅과 야간 수신 동의, 철회 시각을 겸한다.
+-- 회원이 직접 바꾼 항목만 저장한다. changed_at은 마케팅 수신 동의, 철회 시각을 겸한다.
 CREATE TABLE public.notification_setting (
     member_id bigint NOT NULL,
     topic character varying(20) NOT NULL,

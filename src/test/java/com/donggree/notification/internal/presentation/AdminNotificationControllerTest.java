@@ -39,7 +39,7 @@ class AdminNotificationControllerTest extends RestDocsSupport {
                 .andDo(document(
                         "admin-notification-send",
                         requestFields(
-                                fieldWithPath("topic").description("알림 종류(ALL, NIGHT 제외)"),
+                                fieldWithPath("topic").description("알림 종류(ALL 제외)"),
                                 fieldWithPath("title").description("문구(1~100자)"),
                                 fieldWithPath("link").description("눌렀을 때 갈 동그리 안의 경로")),
                         responseFields(NotificationControllerTest.envelope(

@@ -29,10 +29,9 @@ public record NotificationPreferences(Map<NotificationTopic, Boolean> values) {
         return isOn(NotificationTopic.ALL) && isOn(topic);
     }
 
-    /** 밤에는 야간 수신을 켠 회원의 기기만 울린다. 알림 목록에는 그대로 남는다. */
-    public boolean allowsPushAt(LocalTime time) {
-        boolean night = !time.isBefore(NIGHT_START) || time.isBefore(NIGHT_END);
-        return !night || isOn(NotificationTopic.NIGHT);
+    /** 밤 9시부터 아침 8시에는 기기를 울리지 않는다. 알림 목록에는 그대로 남는다. */
+    public static boolean allowsPushAt(LocalTime time) {
+        return time.isBefore(NIGHT_START) && !time.isBefore(NIGHT_END);
     }
 
     private boolean isOn(NotificationTopic topic) {

@@ -31,7 +31,9 @@ public class NotificationService {
     /** 최근 알림 {@value #LIST_SIZE}건(최신순). */
     @Transactional(readOnly = true)
     public List<NotificationReadModel> getNotifications(Long memberId) {
-        return notificationRepository.findByMemberIdOrderByIdDesc(memberId, Limit.of(LIST_SIZE)).stream()
+        return notificationRepository
+                .findByMemberIdAndDeletedAtIsNullOrderByIdDesc(memberId, Limit.of(LIST_SIZE))
+                .stream()
                 .map(item -> new NotificationReadModel(
                         item.getId(),
                         item.getTopic(),
@@ -51,6 +53,17 @@ public class NotificationService {
     @Transactional
     public void markAllRead(Long memberId) {
         notificationRepository.markAllRead(memberId, clock.now());
+    }
+
+    /** 남의 알림이거나 이미 지웠으면 아무것도 바꾸지 않는다. */
+    @Transactional
+    public void delete(Long memberId, Long notificationId) {
+        notificationRepository.hide(memberId, notificationId, clock.now());
+    }
+
+    @Transactional
+    public void deleteAll(Long memberId) {
+        notificationRepository.hideAll(memberId, clock.now());
     }
 
     @Transactional(readOnly = true)

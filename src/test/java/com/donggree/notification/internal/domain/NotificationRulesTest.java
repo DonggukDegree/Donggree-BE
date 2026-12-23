@@ -15,19 +15,20 @@ class NotificationRulesTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 23, 12, 0);
 
     @Test
-    void 광고와_야간과_매일_오는_게임_알림은_직접_켜야_받는다() {
+    void 광고와_매일_오는_게임_알림은_직접_켜야_받는다() {
         var defaults = NotificationPreferences.from(List.of());
         assertThat(defaults.accepts(NotificationTopic.CLUB)).isTrue();
         assertThat(defaults.accepts(NotificationTopic.MARKETING)).isFalse();
         assertThat(defaults.accepts(NotificationTopic.GAME)).isFalse();
-        assertThat(defaults.allowsPushAt(LocalTime.of(20, 59))).isTrue();
-        assertThat(defaults.allowsPushAt(LocalTime.of(21, 0))).isFalse();
-        assertThat(defaults.allowsPushAt(LocalTime.of(7, 59))).isFalse();
-        assertThat(defaults.allowsPushAt(LocalTime.of(8, 0))).isTrue();
+    }
 
-        var night =
-                NotificationPreferences.from(List.of(NotificationSetting.of(1L, NotificationTopic.NIGHT, true, NOW)));
-        assertThat(night.allowsPushAt(LocalTime.of(23, 0))).isTrue();
+    @Test
+    void 밤_9시부터_아침_8시까지는_기기를_울리지_않는다() {
+        assertThat(NotificationPreferences.allowsPushAt(LocalTime.of(20, 59))).isTrue();
+        assertThat(NotificationPreferences.allowsPushAt(LocalTime.of(21, 0))).isFalse();
+        assertThat(NotificationPreferences.allowsPushAt(LocalTime.MIDNIGHT)).isFalse();
+        assertThat(NotificationPreferences.allowsPushAt(LocalTime.of(7, 59))).isFalse();
+        assertThat(NotificationPreferences.allowsPushAt(LocalTime.of(8, 0))).isTrue();
     }
 
     @Test

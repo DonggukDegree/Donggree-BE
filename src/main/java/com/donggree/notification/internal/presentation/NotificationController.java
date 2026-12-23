@@ -57,6 +57,20 @@ public class NotificationController implements NotificationApi {
     }
 
     @Override
+    @DeleteMapping("/{notificationId}")
+    public ApiResponse<Void> delete(@LoginMemberId Long memberId, @PathVariable Long notificationId) {
+        notificationService.delete(memberId, notificationId);
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK);
+    }
+
+    @Override
+    @DeleteMapping
+    public ApiResponse<Void> deleteAll(@LoginMemberId Long memberId) {
+        notificationService.deleteAll(memberId);
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK);
+    }
+
+    @Override
     @GetMapping("/settings")
     public ApiResponse<NotificationSettingsResponse> getSettings(@LoginMemberId Long memberId) {
         return ApiResponse.onSuccess(

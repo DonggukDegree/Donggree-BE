@@ -43,6 +43,10 @@ public class Notification {
     @Column(name = "read_at")
     private LocalDateTime readAt;
 
+    /** 회원이 목록에서 지운 시각. */
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 }

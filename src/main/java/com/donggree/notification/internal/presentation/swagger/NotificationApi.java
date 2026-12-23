@@ -23,7 +23,13 @@ public interface NotificationApi {
     @Operation(summary = "알림 모두 읽음")
     ApiResponse<Void> markAllRead(Long memberId);
 
-    @Operation(summary = "수신 설정", description = "바꾸지 않은 항목은 기본값을 반환한다. 마케팅, 야간, 미니 게임은 기본 꺼짐이다.")
+    @Operation(summary = "알림 삭제", description = "목록에서 지운다. 남의 알림이거나 이미 지웠으면 아무것도 바꾸지 않는다.")
+    ApiResponse<Void> delete(Long memberId, Long notificationId);
+
+    @Operation(summary = "알림 전체 삭제")
+    ApiResponse<Void> deleteAll(Long memberId);
+
+    @Operation(summary = "수신 설정", description = "바꾸지 않은 항목은 기본값을 반환한다. 마케팅과 미니 게임은 기본 꺼짐이다.")
     ApiResponse<NotificationSettingsResponse> getSettings(Long memberId);
 
     @Operation(summary = "수신 설정 변경", description = "한 항목을 켜거나 끄고 전체 설정을 반환한다.")
