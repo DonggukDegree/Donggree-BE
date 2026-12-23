@@ -11,6 +11,7 @@ import com.donggree.place.internal.domain.PlaceReviewRepository;
 import com.donggree.place.internal.domain.enums.PlaceStatus;
 import com.donggree.transcript.TranscriptLookupService;
 import com.donggree.user.MemberProfile;
+import com.donggree.user.ProfileCharacter;
 import com.donggree.user.UserLookupService;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 장소 리뷰 조회 응용 서비스. 비로그인 방문자도 로그인 회원과 같은 목록을 본다(내 리뷰 표시만 없음).
  * 작성자 닉네임·프로필은 복사 저장하지 않고 페이지마다 user 모듈에서 한 번에 가져온다.
- * 성장 단계는 transcript 모듈의 이수 학기 수로 정하고, 학기 수 자체는 응답에 넣지 않는다.
+ * 학생의 프로필 캐릭터는 고른 값과 transcript 모듈의 이수 학기 수로 정하고, 학기 수 자체는 응답에 넣지 않는다.
  * 숨긴 리뷰는 목록에서 자리를 지키되 본문·별점을 비워 보낸다(화면은 "신고되어 숨겨진 리뷰입니다."로 표시).
  */
 @Service
@@ -90,7 +91,9 @@ public class PlaceReviewQueryService {
                 author == null ? null : author.nickname(),
                 author == null ? null : author.profileUrl(),
                 author != null && author.staff(),
-                author == null ? null : GrowthStage.of(author.staff(), semesters.get(author.memberId())),
+                author == null || author.staff()
+                        ? null
+                        : ProfileCharacter.of(GrowthStage.of(semesters.get(author.memberId())), author.character()),
                 review.isAuthor(memberId),
                 !review.isVisible());
     }

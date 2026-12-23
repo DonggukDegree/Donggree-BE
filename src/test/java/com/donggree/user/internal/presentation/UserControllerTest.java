@@ -9,11 +9,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.donggree.global.handler.GeneralExceptionAdvice;
 import com.donggree.global.support.RestDocsSupport;
+import com.donggree.user.ProfileCharacter;
 import com.donggree.user.internal.application.UserCommandService;
 import com.donggree.user.internal.application.UserQueryService;
 import com.donggree.user.internal.application.command.OnboardingCommand;
@@ -143,7 +145,8 @@ class UserControllerTest extends RestDocsSupport {
                 .setAuthentication(new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList()));
 
         given(userQueryService.getUserInfo(memberId))
-                .willReturn(new UserInfoReadModel("2023123456", "하승연", "하승연", false, true, Role.STUDENT, false, true));
+                .willReturn(new UserInfoReadModel(
+                        "2023123456", "하승연", "하승연", false, true, Role.STUDENT, false, true, null));
 
         mockMvc.perform(get("/api/users/me"))
                 .andExpect(status().isOk())
@@ -173,7 +176,11 @@ class UserControllerTest extends RestDocsSupport {
                                                 "회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN. 온보딩 전이면 STUDENT이므로 onboarded로 구분"),
                                 fieldWithPath("result.staffApproved")
                                         .description("관리자 승인을 받은 교직원인지(교직원 배지). 승인 대기 교직원은 false"),
-                                fieldWithPath("result.onboarded").description("온보딩 완료 여부"))));
+                                fieldWithPath("result.onboarded").description("온보딩 완료 여부"),
+                                fieldWithPath("result.profileCharacter")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("회원이 고른 프로필 캐릭터. 고르지 않았으면 null"))));
     }
 
     @Test
@@ -186,7 +193,8 @@ class UserControllerTest extends RestDocsSupport {
 
         given(userCommandService.updateUserInfo(
                         memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null)))
-                .willReturn(new UserInfoReadModel("2023123456", "하승연", "동동이", false, true, Role.STUDENT, false, true));
+                .willReturn(new UserInfoReadModel(
+                        "2023123456", "하승연", "동동이", false, true, Role.STUDENT, false, true, null));
 
         mockMvc.perform(patch("/api/users/me")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -234,7 +242,11 @@ class UserControllerTest extends RestDocsSupport {
                                                 "회원 유형. STUDENT·STAFF·EXTERNAL·SUPER_ADMIN. 온보딩 전이면 STUDENT이므로 onboarded로 구분"),
                                 fieldWithPath("result.staffApproved")
                                         .description("관리자 승인을 받은 교직원인지(교직원 배지). 승인 대기 교직원은 false"),
-                                fieldWithPath("result.onboarded").description("온보딩 완료 여부"))));
+                                fieldWithPath("result.onboarded").description("온보딩 완료 여부"),
+                                fieldWithPath("result.profileCharacter")
+                                        .optional()
+                                        .type(JsonFieldType.STRING)
+                                        .description("회원이 고른 프로필 캐릭터. 고르지 않았으면 null"))));
     }
 
     @Test
@@ -257,5 +269,42 @@ class UserControllerTest extends RestDocsSupport {
                                 fieldWithPath("result").description("없음"))));
 
         Mockito.verify(userCommandService).deleteUser(memberId);
+    }
+
+    @Test
+    void 프로필_캐릭터를_고른다() throws Exception {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(1L, null, Collections.emptyList()));
+
+        mockMvc.perform(put("/api/users/me/profile-character")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"character\":\"PARTY\"}"))
+                .andExpect(status().isOk())
+                .andDo(document(
+                        "user-profile-character",
+                        requestFields(fieldWithPath("character")
+                                .description("고른 캐릭터. 1단계 SCHOOL·PARTY·MUSIC, 2단계 LOVE·SALUTE·PHOTO,"
+                                        + " 3단계 LAPTOP·STUDY·COFFEE, 4단계 GRADUATE·JOBS·LOUNGE")),
+                        responseFields(
+                                fieldWithPath("isSuccess").description("요청 성공 여부"),
+                                fieldWithPath("code").description("응답 코드"),
+                                fieldWithPath("message").description("응답 메시지"),
+                                fieldWithPath("result").description("없음"))));
+
+        Mockito.verify(userCommandService).chooseProfileCharacter(1L, ProfileCharacter.PARTY);
+    }
+
+    @Test
+    void 없는_프로필_캐릭터는_400이다() throws Exception {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(1L, null, Collections.emptyList()));
+
+        for (String body : new String[] {"{}", "{\"character\":\"STAFF\"}"}) {
+            mockMvc.perform(put("/api/users/me/profile-character")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        Mockito.verifyNoInteractions(userCommandService);
     }
 }

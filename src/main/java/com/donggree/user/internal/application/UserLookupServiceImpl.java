@@ -76,7 +76,11 @@ public class UserLookupServiceImpl implements UserLookupService {
         }
         return memberRepository.findAllById(ids).stream()
                 .map(member -> new MemberProfile(
-                        member.getId(), member.getNickname(), member.getProfileUrl(), member.isApprovedStaff()))
+                        member.getId(),
+                        member.getNickname(),
+                        member.getProfileUrl(),
+                        member.isApprovedStaff(),
+                        member.getProfileCharacter()))
                 .collect(Collectors.toMap(MemberProfile::memberId, Function.identity()));
     }
 
