@@ -650,3 +650,45 @@ operation::admin-club-banner-revise[]
 operation::admin-club-banner-move[]
 
 operation::admin-club-banner-delete[]
+
+== 알림
+
+회원 알림 목록과 종류별 수신 설정, 기기(웹 푸시) 구독. 출시 전에는 기능 플래그(`app.features.notification`)를 켠 곳에서만 열리고 로그인이 필요하다.
+찜한 동아리의 모집 시작일과 마감 전날(매일 10시), 동아리 요청 승인, 오늘의 추리 문제(매일 8시 30분)를 자동으로 알린다. 수신을 끈 종류는 만들지 않으며, 밤 9시부터 아침 8시에는 기기를 울리지 않고 목록에만 남긴다. 90일이 지난 알림은 지우고, 탈퇴하면 알림과 설정, 구독을 모두 지운다.
+
+=== 목록과 읽음
+남의 알림이거나 이미 읽은 알림의 읽음 요청은 아무것도 바꾸지 않고 성공한다.
+
+operation::notification-list[]
+
+operation::notification-read[]
+
+operation::notification-read-all[]
+
+=== 삭제
+지운 알림은 목록에서 빠지고 같은 소식도 다시 오지 않는다. 남의 알림이면 아무것도 바꾸지 않고 성공한다.
+
+operation::notification-delete[]
+
+operation::notification-delete-all[]
+
+=== 수신 설정
+회원이 바꾸지 않은 항목은 기본값이다. 마케팅(`MARKETING`)과 미니 게임(`GAME`)은 기본 꺼짐이다.
+
+operation::notification-settings[]
+
+operation::notification-setting-change[]
+
+=== 기기 등록
+브라우저 회사의 푸시 서버 주소만 받는다(400, NOTIFICATION400_1). 같은 기기를 다시 등록하면 마지막에 로그인한 회원의 기기가 되고, 회원당 최근 10대까지 둔다.
+
+operation::notification-push-key[]
+
+operation::notification-subscribe[]
+
+operation::notification-unsubscribe[]
+
+=== 관리자 발송
+전체 관리자만 호출한다. 기기 알림을 허용하고 그 종류를 켠 회원에게 보내며, 같은 날 같은 내용은 한 번만 보낸다. 마케팅은 문구 앞에 `(광고)`를 붙인다. 문구나 경로가 올바르지 않으면 400(NOTIFICATION400_2)이다.
+
+operation::admin-notification-send[]
