@@ -13,6 +13,7 @@ import com.donggree.campus.internal.application.readmodel.CampusReadModel;
 import com.donggree.campus.internal.application.readmodel.CampusReadModel.CafeteriaMenu;
 import com.donggree.campus.internal.domain.AcademicEvent;
 import com.donggree.campus.internal.domain.Cafeteria;
+import com.donggree.campus.internal.domain.FineDust;
 import com.donggree.campus.internal.domain.Meal;
 import com.donggree.campus.internal.domain.ReadingRoom;
 import com.donggree.campus.internal.domain.ReadingRoom.Library;
@@ -38,6 +39,7 @@ class CampusControllerTest extends RestDocsSupport {
         given(board.read())
                 .willReturn(new CampusReadModel(
                         new Weather(8, 8, 1, 20, Sky.CLEAR),
+                        FineDust.of(42, 32),
                         List.of(new ReadingRoom(Library.CENTRAL, "IF Zone", 2, 78, 79)),
                         List.of(new CafeteriaMenu(
                                 Cafeteria.SANGNOK_3,
@@ -60,6 +62,10 @@ class CampusControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.weather.rainChance").description("오늘 강수 확률(%)"),
                                 fieldWithPath("result.weather.sky")
                                         .description("CLEAR, CLOUDY, FOG, RAIN, SNOW, THUNDER"),
+                                fieldWithPath("result.fineDust.pm10").description("미세먼지(㎍/㎥). 점검 중이면 null"),
+                                fieldWithPath("result.fineDust.pm25").description("초미세먼지(㎍/㎥). 점검 중이면 null"),
+                                fieldWithPath("result.fineDust.grade")
+                                        .description("GOOD(좋음), NORMAL(보통), BAD(나쁨), VERY_BAD(매우나쁨)"),
                                 fieldWithPath("result.readingRooms[].library")
                                         .description("CENTRAL(중앙도서관), LAW(법학도서관)"),
                                 fieldWithPath("result.readingRooms[].name").description("열람실 이름"),

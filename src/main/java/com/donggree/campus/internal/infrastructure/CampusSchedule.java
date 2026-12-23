@@ -28,6 +28,11 @@ public class CampusSchedule {
     }
 
     @Scheduled(fixedDelay = 30, timeUnit = TimeUnit.MINUTES)
+    public void refreshFineDust() {
+        board.refreshFineDust();
+    }
+
+    @Scheduled(fixedDelay = 30, timeUnit = TimeUnit.MINUTES)
     public void refreshMeals() {
         board.refreshMeals();
     }

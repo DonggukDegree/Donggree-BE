@@ -6,6 +6,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.donggree.campus.internal.domain.AcademicEvent;
+import com.donggree.campus.internal.domain.FineDust;
+import com.donggree.campus.internal.domain.FineDust.Grade;
 import com.donggree.campus.internal.domain.ReadingRoom;
 import com.donggree.campus.internal.domain.ReadingRoom.Library;
 import com.donggree.campus.internal.domain.Weather;
@@ -49,6 +51,42 @@ class CampusClientsTest {
     @CsvSource({"0,CLEAR", "3,CLOUDY", "45,FOG", "61,RAIN", "80,RAIN", "71,SNOW", "86,SNOW", "95,THUNDER"})
     void 날씨_코드를_묶는다(int code, Sky expected) {
         assertThat(Sky.fromWmoCode(code)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "30,15,GOOD",
+        "31,15,NORMAL",
+        "42,32,NORMAL",
+        "42,36,BAD",
+        "151,10,VERY_BAD",
+        ",76,VERY_BAD",
+        "80,,NORMAL"
+    })
+    void 미세먼지와_초미세먼지_중_나쁜_등급을_쓴다(Integer pm10, Integer pm25, Grade expected) {
+        assertThat(FineDust.of(pm10, pm25).grade()).isEqualTo(expected);
+    }
+
+    @Test
+    void 중구_미세먼지를_읽고_점검_중인_값은_비운다() {
+        respond(
+                "http://openapi.seoul.go.kr:8088/test-key/",
+                """
+                {"RealtimeCityAir":{"row":[{"MSRSTN_NM":"종로구","PM":90.0,"FPM":80.0},
+                {"MSRSTN_NM":"중구","PM":42.0,"FPM":0.0}]}}""");
+        assertThat(new SeoulFineDustClient(http, new ObjectMapper(), " test-key ").fetch())
+                .contains(FineDust.of(42, null));
+    }
+
+    @Test
+    void 미세먼지는_인증키가_없으면_요청하지_않고_실패해도_키를_남기지_않는다() {
+        assertThat(new SeoulFineDustClient(http, new ObjectMapper(), "").fetch())
+                .isEmpty();
+        respond("http://openapi.seoul.go.kr:8088/test-key/", "<RESULT><CODE>INFO-100</CODE></RESULT>");
+        assertThatThrownBy(() -> new SeoulFineDustClient(http, new ObjectMapper(), "test-key").fetch())
+                .isInstanceOf(IllegalStateException.class)
+                .hasNoCause()
+                .hasMessageNotContaining("test-key");
     }
 
     @Test

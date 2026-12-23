@@ -4,6 +4,7 @@ import com.donggree.campus.internal.application.readmodel.CampusReadModel;
 import com.donggree.campus.internal.application.readmodel.CampusReadModel.CafeteriaMenu;
 import com.donggree.campus.internal.domain.AcademicEvent;
 import com.donggree.campus.internal.domain.Cafeteria;
+import com.donggree.campus.internal.domain.FineDust;
 import com.donggree.campus.internal.domain.Meal;
 import com.donggree.campus.internal.domain.ReadingRoom;
 import com.donggree.campus.internal.domain.Weather;
@@ -13,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -34,18 +36,24 @@ public class CampusBoard {
     private static final int EVENT_LIMIT = 3;
 
     private final WeatherClient weatherClient;
+    private final FineDustClient fineDustClient;
     private final ReadingRoomClient readingRoomClient;
     private final AcademicEventClient eventClient;
     private final List<MealClient> mealClients;
     private final CampusClock clock;
 
     private volatile Fetched<Weather> weather;
+    private volatile Fetched<Optional<FineDust>> fineDust;
     private volatile Fetched<List<ReadingRoom>> readingRooms;
     private volatile Fetched<List<AcademicEvent>> events;
     private final Map<Cafeteria, DailyMeals> meals = new ConcurrentHashMap<>();
 
     public void refreshWeather() {
         weather = fetch("날씨", weatherClient::fetch, weather);
+    }
+
+    public void refreshFineDust() {
+        fineDust = fetch("미세먼지", fineDustClient::fetch, fineDust);
     }
 
     public void refreshReadingRooms() {
@@ -79,7 +87,11 @@ public class CampusBoard {
                 })
                 .toList();
         return new CampusReadModel(
-                fresh(weather, WEATHER_MAX_AGE, null), fresh(readingRooms, SEAT_MAX_AGE, List.of()), menus, upcoming);
+                fresh(weather, WEATHER_MAX_AGE, null),
+                fresh(fineDust, WEATHER_MAX_AGE, Optional.<FineDust>empty()).orElse(null),
+                fresh(readingRooms, SEAT_MAX_AGE, List.of()),
+                menus,
+                upcoming);
     }
 
     private <T> T fresh(Fetched<T> fetched, Duration maxAge, T fallback) {

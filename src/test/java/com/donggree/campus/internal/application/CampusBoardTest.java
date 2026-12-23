@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import com.donggree.campus.internal.application.readmodel.CampusReadModel.CafeteriaMenu;
 import com.donggree.campus.internal.domain.AcademicEvent;
 import com.donggree.campus.internal.domain.Cafeteria;
+import com.donggree.campus.internal.domain.FineDust;
 import com.donggree.campus.internal.domain.Meal;
 import com.donggree.campus.internal.domain.ReadingRoom;
 import com.donggree.campus.internal.domain.ReadingRoom.Library;
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,13 +29,14 @@ class CampusBoardTest {
     private static final List<Meal> MEALS = List.of(new Meal("중식", "집밥", "7,000원", List.of("김치찜")));
 
     private final WeatherClient weatherClient = mock(WeatherClient.class);
+    private final FineDustClient dustClient = mock(FineDustClient.class);
     private final ReadingRoomClient roomClient = mock(ReadingRoomClient.class);
     private final AcademicEventClient eventClient = mock(AcademicEventClient.class);
     private final MealClient coop = mock(MealClient.class);
     private final MealClient dflex = mock(MealClient.class);
     private final CampusClock clock = mock(CampusClock.class);
     private final CampusBoard board =
-            new CampusBoard(weatherClient, roomClient, eventClient, List.of(coop, dflex), clock);
+            new CampusBoard(weatherClient, dustClient, roomClient, eventClient, List.of(coop, dflex), clock);
 
     @BeforeEach
     void now() {
@@ -68,6 +71,16 @@ class CampusBoardTest {
         assertThat(board.read().weather()).isEqualTo(WEATHER);
         given(clock.now()).willReturn(NOW.plusHours(3).plusSeconds(1));
         assertThat(board.read().weather()).isNull();
+    }
+
+    @Test
+    void 인증키가_없으면_미세먼지만_비운다() {
+        given(dustClient.fetch()).willReturn(Optional.empty(), Optional.of(FineDust.of(42, 32)));
+        assertThat(board.read().fineDust()).isNull();
+        board.refreshFineDust();
+        assertThat(board.read().fineDust()).isNull();
+        board.refreshFineDust();
+        assertThat(board.read().fineDust()).isEqualTo(FineDust.of(42, 32));
     }
 
     @Test
