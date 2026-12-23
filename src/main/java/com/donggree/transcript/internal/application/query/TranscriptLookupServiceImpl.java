@@ -31,6 +31,18 @@ public class TranscriptLookupServiceImpl implements TranscriptLookupService {
     }
 
     @Override
+    public java.util.Map<Long, Integer> findCompletedSemestersByMemberIds(java.util.Collection<Long> memberIds) {
+        var ids =
+                memberIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        return transcriptRepository.findCompletedSemestersByMemberIds(ids).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        row -> (Long) row[0], row -> (Integer) row[1], (first, second) -> first));
+    }
+
+    @Override
     public java.util.Map<Long, Long> findDepartmentIdsByMemberIds(java.util.Collection<Long> memberIds) {
         var ids =
                 memberIds.stream().filter(java.util.Objects::nonNull).distinct().toList();

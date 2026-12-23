@@ -8,6 +8,7 @@ import com.donggree.transcript.internal.domain.enums.Grade;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -74,6 +75,18 @@ class TranscriptRepositoryTest {
         assertThat(transcriptRepository.copyLatestCourseRecordsAnonymouslyByMemberId(1L))
                 .isZero();
         assertThat(count("SELECT count(*) FROM anonymous_course_record")).isEqualTo(2);
+    }
+
+    @Test
+    void 회원별_이수_학기_수는_삭제된_성적표를_빼고_요청한_회원만_돌려준다() {
+        saveTranscript(1L).markAsDeleted(LocalDateTime.now());
+        saveTranscript(2L);
+        saveTranscript(3L);
+        transcriptRepository.flush();
+        entityManager.clear();
+
+        assertThat(transcriptRepository.findCompletedSemestersByMemberIds(List.of(1L, 2L)))
+                .containsExactly(new Object[] {2L, 4});
     }
 
     private long count(String sql) {
