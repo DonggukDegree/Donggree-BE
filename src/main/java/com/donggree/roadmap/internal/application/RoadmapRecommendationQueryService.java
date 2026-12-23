@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -41,19 +42,48 @@ public class RoadmapRecommendationQueryService {
     private final CourseTrendLookupService courseTrendLookupService;
     private final PlannedGraduationService plannedGraduationService;
     private final CurriculumLookupService curriculumLookupService;
+    private final RoadmapStudents students;
 
-    /** 성적표가 없으면 추천도 없다. */
+    /** 성적표가 있으면 다음 학기부터, 학과를 고른 신입생이면 첫 학기부터 찾는다. 둘 다 아니면 추천도 없다. */
     public RoadmapRecommendations getRecommendations(Long memberId) {
         TranscriptView transcript =
                 transcriptLookupService.findByMemberId(memberId).orElse(null);
-        if (transcript == null || transcript.departmentId() == null)
-            return new RoadmapRecommendations(null, 1, List.of());
+        if (transcript == null) {
+            return students.findFreshmanYear(memberId)
+                    .flatMap(year -> students.findSelected(memberId, year))
+                    .map(student -> recommend(
+                            memberId,
+                            student.departmentId(),
+                            1,
+                            Set.of(),
+                            candidates -> plannedGraduationService.findRequirementKeys(student, candidates)))
+                    .orElseGet(() -> new RoadmapRecommendations(null, 1, List.of()));
+        }
+        if (transcript.departmentId() == null) return new RoadmapRecommendations(null, 1, List.of());
         Long departmentId = transcript.departmentId();
         int next = 1
                 + transcriptLookupService
                         .findCompletedSemestersByMemberId(memberId)
                         .orElse(0)
                 + (transcript.transfer() ? SEMESTERS_BEFORE_TRANSFER : 0);
+        Set<String> completedNames = transcript.courseRecords().stream()
+                .filter(record -> record.passed() && record.courseName() != null)
+                .map(record -> normalizeName(record.courseName()))
+                .collect(Collectors.toSet());
+        return recommend(
+                memberId,
+                departmentId,
+                next,
+                completedNames,
+                candidates -> plannedGraduationService.findRequirementKeys(memberId, candidates));
+    }
+
+    private RoadmapRecommendations recommend(
+            Long memberId,
+            Long departmentId,
+            int next,
+            Set<String> completedNames,
+            Function<List<CourseCandidate>, Map<String, String>> requirementKeyFinder) {
         int sinceYear = LocalDate.now(KOREA).getYear() - RECENT_YEARS + 1;
 
         List<CourseTrendView> trends =
@@ -62,12 +92,7 @@ public class RoadmapRecommendationQueryService {
                 .map(trend -> new CourseCandidate(trend.courseCode(), trend.courseTypeName()))
                 .distinct()
                 .toList();
-        Map<String, String> requirementKeys =
-                candidates.isEmpty() ? Map.of() : plannedGraduationService.findRequirementKeys(memberId, candidates);
-        Set<String> completedNames = transcript.courseRecords().stream()
-                .filter(record -> record.passed() && record.courseName() != null)
-                .map(record -> normalizeName(record.courseName()))
-                .collect(Collectors.toSet());
+        Map<String, String> requirementKeys = candidates.isEmpty() ? Map.of() : requirementKeyFinder.apply(candidates);
         List<Semester> semesters = trends.stream()
                 .collect(Collectors.groupingBy(CourseTrendView::semesterNumber, TreeMap::new, Collectors.toList()))
                 .entrySet()

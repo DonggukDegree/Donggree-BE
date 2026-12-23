@@ -19,9 +19,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByOauthId(String oauthId);
 
-    boolean existsByStudentId(String studentId);
-
-    boolean existsByStudentIdAndIdNot(String studentId, Long id);
+    /** 이 학번으로 PDF 본인 인증을 마친 다른 회원이 있는지. 인증 전 회원의 학번은 본인 것인지 알 수 없어 세지 않는다. */
+    boolean existsByStudentIdAndIdentityVerifiedTrueAndIdNot(String studentId, Long id);
 
     /**
      * @SQLRestriction을 우회하여 탈퇴 회원을 포함한 전체 회원 중 oauthId로 조회한다.

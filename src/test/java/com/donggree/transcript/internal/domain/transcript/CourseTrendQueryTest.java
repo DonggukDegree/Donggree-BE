@@ -192,6 +192,21 @@ class CourseTrendQueryTest {
                 .executeUpdate();
     }
 
+    @Test
+    void 졸업_요건_기준_학과를_바꾼_학생도_성적표의_원래_학과와_이수구분으로_센다() {
+        for (int i = 0; i < 3; i++) take(student(DEPARTMENT), "2024-1", "CSE1001", "전공");
+        entityManager
+                .createNativeQuery("UPDATE course_record SET original_course_type_name = '전공', course_type_name = '일교'")
+                .executeUpdate();
+        entityManager
+                .createNativeQuery("UPDATE transcript SET report_department_id = " + OTHER_DEPARTMENT)
+                .executeUpdate();
+
+        assertThat(department(1))
+                .extracting(CourseTrendView::courseCode, CourseTrendView::courseTypeName)
+                .containsExactly(tuple("CSE1001", "전공"));
+    }
+
     private List<CourseTrendView> department(int from) {
         return service.findDepartmentTrends(ME, DEPARTMENT, 2023, from);
     }

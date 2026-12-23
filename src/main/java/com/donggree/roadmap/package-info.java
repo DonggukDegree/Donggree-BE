@@ -8,6 +8,7 @@
             "curriculum",
             "graduation",
             "transcript",
+            "transcript :: event",
             "user",
             "user :: event"
         })
