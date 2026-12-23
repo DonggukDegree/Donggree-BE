@@ -639,4 +639,24 @@ class GraduationMajorScopeTest extends GraduationQueryTestSupport {
                 });
         verifyNoInteractions(curriculumLookupService);
     }
+
+    @Test
+    void 학과를_바꾼_뒤_직접_고른_이수구분은_등록_분류보다_앞선다() {
+        givenClassification("MAJ0001", CourseType.FIRST_MAJOR, "전문");
+        given(curriculumLookupService.findGraduationRules(REQUIREMENT_SET_ID)).willReturn(List.of());
+
+        givenTranscriptWithMajors(null, null, null, null, course(false));
+        assertThat(items(service.getAreaDetail(MEMBER_ID, CourseType.FIRST_MAJOR)))
+                .hasSize(1);
+
+        givenTranscriptWithMajors(null, null, null, null, course(true));
+        assertThat(items(service.getAreaDetail(MEMBER_ID, CourseType.FIRST_MAJOR)))
+                .isEmpty();
+        assertThat(items(service.getAreaDetail(MEMBER_ID, CourseType.LIBERAL_ARTS)))
+                .hasSize(1);
+    }
+
+    private static CourseRecordView course(boolean chosen) {
+        return new CourseRecordView("2023-1", "MAJ0001", "일교", "전문", "전공과목", 3, true, false, "A0", chosen);
+    }
 }

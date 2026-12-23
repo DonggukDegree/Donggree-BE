@@ -6,6 +6,7 @@ import com.donggree.global.apiPayload.code.GeneralSuccessCode;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.auth.LoginMemberId;
 import com.donggree.global.logging.RequestDiagnostics;
+import com.donggree.transcript.internal.application.ReportDepartmentService;
 import com.donggree.transcript.internal.application.TranscriptCommandService;
 import com.donggree.transcript.internal.application.TranscriptUploadTelemetry;
 import com.donggree.transcript.internal.application.command.CourseRecordCreateCommand;
@@ -21,6 +22,8 @@ import com.donggree.transcript.internal.domain.enums.Grade;
 import com.donggree.transcript.internal.domain.transcript.TranscriptCreateData;
 import com.donggree.transcript.internal.presentation.dto.CourseRecordUpdateRequest;
 import com.donggree.transcript.internal.presentation.dto.CourseRecordUpdateResponse;
+import com.donggree.transcript.internal.presentation.dto.ReportDepartmentRequest;
+import com.donggree.transcript.internal.presentation.dto.ReportDepartmentResponse;
 import com.donggree.transcript.internal.presentation.dto.TranscriptCreateResponse;
 import com.donggree.transcript.internal.presentation.dto.TranscriptReportResponse;
 import com.donggree.transcript.internal.presentation.dto.TranscriptReportResponse.CourseRecord;
@@ -55,6 +58,7 @@ public class TranscriptController implements TranscriptApi {
 
     private final TranscriptQueryService transcriptQueryService;
     private final TranscriptCommandService transcriptCommandService;
+    private final ReportDepartmentService reportDepartmentService;
     private final CurriculumLookupService curriculumLookupService;
     private final UserIdentityService memberIdentityService;
     private final UserLookupService userLookupService;
@@ -64,10 +68,35 @@ public class TranscriptController implements TranscriptApi {
     @GetMapping
     public ApiResponse<TranscriptReportResponse> getTranscriptReport(@LoginMemberId Long memberId) {
         userLookupService.requireDonggukStudent(memberId);
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK, report(memberId));
+    }
+
+    @Override
+    @GetMapping("/departments")
+    public ApiResponse<List<ReportDepartmentResponse>> getReportDepartments(@LoginMemberId Long memberId) {
+        userLookupService.requireDonggukStudent(memberId);
+        return ApiResponse.onSuccess(
+                GeneralSuccessCode.OK,
+                reportDepartmentService.findSelectable(memberId).stream()
+                        .map(ReportDepartmentResponse::from)
+                        .toList());
+    }
+
+    @Override
+    @PutMapping("/department")
+    public ApiResponse<TranscriptReportResponse> changeReportDepartment(
+            @LoginMemberId Long memberId, @RequestBody ReportDepartmentRequest request) {
+        userLookupService.requireDonggukStudent(memberId);
+        reportDepartmentService.change(memberId, request.departmentId(), request.track());
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK, report(memberId));
+    }
+
+    private TranscriptReportResponse report(Long memberId) {
         TranscriptReportReadModel raw = transcriptQueryService.getTranscriptRawReport(memberId);
 
         List<Long> deptIds = Stream.of(
                         raw.meta().departmentId(),
+                        raw.meta().reportDepartmentId(),
                         raw.meta().subMajor1Id(),
                         raw.meta().subMajor2Id(),
                         raw.meta().dualMajor1Id(),
@@ -86,6 +115,12 @@ public class TranscriptController implements TranscriptApi {
                 raw.meta().admissionYear(),
                 collegeName,
                 departmentName != null ? departmentName : raw.meta().pdfDepartment(),
+                raw.meta().reportDepartmentId(),
+                curriculumLookupService
+                        .findCollegeNameByDepartmentId(raw.meta().reportDepartmentId())
+                        .orElse(null),
+                deptName(deptNameMap, raw.meta().reportDepartmentId()),
+                raw.meta().reportTrack(),
                 deptName(deptNameMap, raw.meta().subMajor1Id()),
                 deptName(deptNameMap, raw.meta().subMajor2Id()),
                 deptName(deptNameMap, raw.meta().dualMajor1Id()),
@@ -103,7 +138,7 @@ public class TranscriptController implements TranscriptApi {
                 .map(g -> new SemesterCourses(g.semester(), toCourseRecords(g)))
                 .toList();
 
-        return ApiResponse.onSuccess(GeneralSuccessCode.OK, new TranscriptReportResponse(meta, courses));
+        return new TranscriptReportResponse(meta, courses);
     }
 
     @Override
@@ -245,6 +280,7 @@ public class TranscriptController implements TranscriptApi {
                         r.courseName(),
                         r.credits(),
                         r.courseType(),
+                        r.originalCourseType(),
                         r.areaName(),
                         r.grade(),
                         r.retake()))

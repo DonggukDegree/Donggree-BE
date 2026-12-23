@@ -199,7 +199,13 @@ public class GraduationQueryService {
         transcript.courseRecords().stream()
                 .filter(cr -> cr.courseCode() != null)
                 .forEach(cr -> {
-                    if (isTeachingCourseType(cr.courseTypeName())
+                    CourseClassificationView chosen = inferClassification(cr.courseTypeName());
+                    if (cr.courseTypeChosen() && chosen.courseType() != null) {
+                        // 학과를 바꾼 학생이 고른 이수구분은 등록 분류보다 앞선다. 이수구분이 같으면 등록 분류의 영역을 살린다.
+                        CourseClassificationView registered = explicit.get(cr.courseCode());
+                        if (registered == null || registered.courseType() != chosen.courseType())
+                            classificationByCourseCode.put(cr.courseCode(), chosen);
+                    } else if (isTeachingCourseType(cr.courseTypeName())
                             || "대기".equals(cr.courseTypeName())
                             || "나노".equals(cr.courseTypeName())) {
                         // 교직·대학전공기초·나노디그리는 원문 이수구분에 합의된 표시 분류를 유지한다.
