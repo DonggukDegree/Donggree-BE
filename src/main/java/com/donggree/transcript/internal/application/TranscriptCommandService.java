@@ -1,6 +1,8 @@
 package com.donggree.transcript.internal.application;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.transcript.event.ReportDepartmentChangedEvent;
 import com.donggree.transcript.internal.application.command.CourseRecordCreateCommand;
 import com.donggree.transcript.internal.application.command.ParsedTranscriptData;
 import com.donggree.transcript.internal.application.command.TranscriptCreateResult;
@@ -16,7 +18,10 @@ import com.donggree.transcript.internal.domain.transcript.TranscriptRepository;
 import com.donggree.user.UserIdentityService;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +37,7 @@ public class TranscriptCommandService {
     private final TranscriptRepository transcriptRepository;
     private final TranscriptPdfReader pdfReader;
     private final UserIdentityService memberIdentityService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 일반 업로드와 관리자 미리보기의 동일한 파싱·변환 경로를 사용한다. */
     public TranscriptParseResult parseTranscript(byte[] pdfBytes) {
@@ -64,7 +70,8 @@ public class TranscriptCommandService {
             List<CourseRecordCreateCommand> courses,
             String pdfStudentId,
             String pdfName) {
-        transcriptRepository.findByMemberId(createData.memberId()).ifPresent(existing -> {
+        Optional<Transcript> previous = transcriptRepository.findByMemberId(createData.memberId());
+        previous.ifPresent(existing -> {
             existing.markAsDeleted(LocalDateTime.now());
             transcriptRepository.flush();
         });
@@ -85,6 +92,13 @@ public class TranscriptCommandService {
 
         Transcript saved = transcriptRepository.save(transcript);
         memberIdentityService.verifyIdentityIfMatch(createData.memberId(), pdfStudentId, pdfName);
+
+        // 새 성적표는 원래 학과로 판정한다. 직접 바꿨던 학과나 이전 성적표의 학과와 다르면 알린다.
+        Long departmentId = saved.getEffectiveDepartmentId();
+        if (previous.isEmpty() || !Objects.equals(previous.get().getEffectiveDepartmentId(), departmentId)) {
+            eventPublisher.publishEvent(new ReportDepartmentChangedEvent(
+                    createData.memberId(), departmentId, StudentTrack.of(saved.isEffectiveEngineeringCertified())));
+        }
 
         // recordedCredits()와 creditGap()을 따로 호출하면 학점 합산 스트림이 중복 수행되므로 한 번만 계산해 재사용한다.
         int recordedCredits = saved.recordedCredits();

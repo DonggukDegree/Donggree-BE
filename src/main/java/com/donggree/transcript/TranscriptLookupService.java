@@ -20,6 +20,12 @@ public interface TranscriptLookupService {
     Optional<Integer> findCompletedSemestersByMemberId(Long memberId);
 
     /**
+     * 회원별 등록 정규학기 수(계절학기 제외). 리뷰 작성자의 성장 단계를 정할 때 쓴다.
+     * 성적표가 없는 회원은 결과에 넣지 않는다. 수강 이력은 읽지 않는다.
+     */
+    Map<Long, Integer> findCompletedSemestersByMemberIds(Collection<Long> memberIds);
+
+    /**
      * 회원별 성적표의 주전공 학과 ID. 관리자 신고 대시보드의 회원 행에 단과대·학과를 보여줄 때 쓴다.
      * 성적표가 없거나 학과가 연결되지 않은 회원은 결과에 넣지 않는다. 수강 이력은 읽지 않는다.
      */

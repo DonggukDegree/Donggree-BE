@@ -9,15 +9,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.donggree.curriculum.CurriculumLookupService;
+import com.donggree.curriculum.DepartmentView;
+import com.donggree.graduation.NewStudent;
 import com.donggree.graduation.PlannedGraduationService;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations.Course;
 import com.donggree.roadmap.internal.application.readmodel.RoadmapRecommendations.Semester;
+import com.donggree.roadmap.internal.domain.Roadmap;
+import com.donggree.roadmap.internal.domain.RoadmapRepository;
 import com.donggree.transcript.CourseRecordView;
 import com.donggree.transcript.CourseTrendLookupService;
 import com.donggree.transcript.CourseTrendView;
 import com.donggree.transcript.TranscriptLookupService;
 import com.donggree.transcript.TranscriptView;
+import com.donggree.user.UserLookupService;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -39,8 +44,10 @@ class RoadmapRecommendationQueryServiceTest {
     private final CourseTrendLookupService trends = mock(CourseTrendLookupService.class);
     private final PlannedGraduationService graduation = mock(PlannedGraduationService.class);
     private final CurriculumLookupService curriculum = mock(CurriculumLookupService.class);
-    private final RoadmapRecommendationQueryService service =
-            new RoadmapRecommendationQueryService(transcripts, trends, graduation, curriculum);
+    private final UserLookupService users = mock(UserLookupService.class);
+    private final RoadmapRepository roadmaps = mock(RoadmapRepository.class);
+    private final RoadmapRecommendationQueryService service = new RoadmapRecommendationQueryService(
+            transcripts, trends, graduation, curriculum, new RoadmapStudents(transcripts, users, curriculum, roadmaps));
 
     @Test
     void 이수한_과목과_같은_필수_과목의_다른_번호를_빼고_학기별로_묶는다() {
@@ -124,6 +131,26 @@ class RoadmapRecommendationQueryServiceTest {
 
         assertThat(service.getRecommendations(MEMBER_ID).semesters()).isEmpty();
         verifyNoInteractions(trends, graduation);
+    }
+
+    @Test
+    void 학과를_고른_신입생은_첫_학기부터_추천한다() {
+        int nextYear = LocalDate.now(ZoneId.of("Asia/Seoul")).getYear() + 1;
+        NewStudent student = new NewStudent(nextYear, DEPARTMENT_ID, null);
+        Roadmap roadmap = mock(Roadmap.class);
+        given(roadmap.getDepartmentId()).willReturn(DEPARTMENT_ID);
+        given(users.findAdmissionYear(MEMBER_ID)).willReturn(Optional.of(nextYear));
+        given(roadmaps.findById(MEMBER_ID)).willReturn(Optional.of(roadmap));
+        given(curriculum.findDepartmentNamesByIds(List.of(DEPARTMENT_ID))).willReturn(Map.of(DEPARTMENT_ID, "컴퓨터공학전공"));
+        given(curriculum.findDepartmentsWithRequirementSet(nextYear))
+                .willReturn(List.of(new DepartmentView(DEPARTMENT_ID, "AI융합대학", "컴퓨터공학전공")));
+        departmentTrends(1, trend(1, "CSC4001"));
+        given(graduation.findRequirementKeys(eq(student), anyList())).willReturn(Map.of("CSC4001", MAJOR));
+
+        RoadmapRecommendations result = service.getRecommendations(MEMBER_ID);
+
+        assertThat(result.nextSemesterNumber()).isEqualTo(1);
+        assertThat(result.semesters()).containsExactly(new Semester(1, List.of(course("CSC4001", MAJOR))));
     }
 
     private TranscriptView student(int completedSemesters, boolean transfer) {

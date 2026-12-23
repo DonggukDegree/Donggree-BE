@@ -132,6 +132,17 @@ class UserLookupServiceImplTest {
         assertThat(service.isStudentVerified(5L)).isFalse();
     }
 
+    @Test
+    void 학번_앞_네_자리로_입학년도를_읽고_학번이_없으면_비운다() {
+        given(memberRepository.findById(1L)).willReturn(Optional.of(onboarded()));
+        given(memberRepository.findById(2L)).willReturn(Optional.of(onboarded(MemberType.EXTERNAL)));
+        given(memberRepository.findById(3L)).willReturn(Optional.empty());
+
+        assertThat(service.findAdmissionYear(1L)).contains(2026);
+        assertThat(service.findAdmissionYear(2L)).isEmpty();
+        assertThat(service.findAdmissionYear(3L)).isEmpty();
+    }
+
     private static Member onboarded() {
         return onboarded(MemberType.STUDENT);
     }

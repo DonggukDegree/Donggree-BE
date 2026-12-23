@@ -6,6 +6,8 @@ import com.donggree.global.auth.LoginMemberId;
 import com.donggree.roadmap.internal.application.RoadmapCommandService;
 import com.donggree.roadmap.internal.application.RoadmapQueryService;
 import com.donggree.roadmap.internal.application.RoadmapRecommendationQueryService;
+import com.donggree.roadmap.internal.presentation.dto.RoadmapDepartmentRequest;
+import com.donggree.roadmap.internal.presentation.dto.RoadmapDepartmentsResponse;
 import com.donggree.roadmap.internal.presentation.dto.RoadmapRecommendationResponse;
 import com.donggree.roadmap.internal.presentation.dto.RoadmapResponse;
 import com.donggree.roadmap.internal.presentation.dto.RoadmapSaveRequest;
@@ -49,6 +51,25 @@ public class RoadmapController implements RoadmapApi {
         userLookupService.requireDonggukStudent(memberId);
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK, RoadmapResponse.from(commandService.save(memberId, request.toPlan())));
+    }
+
+    @Override
+    @GetMapping("/departments")
+    public ApiResponse<RoadmapDepartmentsResponse> getDepartments(@LoginMemberId Long memberId) {
+        userLookupService.requireDonggukStudent(memberId);
+        return ApiResponse.onSuccess(
+                GeneralSuccessCode.OK, RoadmapDepartmentsResponse.from(queryService.getFreshmanDepartments(memberId)));
+    }
+
+    @Override
+    @PutMapping("/department")
+    public ApiResponse<RoadmapResponse> changeDepartment(
+            @LoginMemberId Long memberId, @Valid @RequestBody RoadmapDepartmentRequest request) {
+        userLookupService.requireDonggukStudent(memberId);
+        return ApiResponse.onSuccess(
+                GeneralSuccessCode.OK,
+                RoadmapResponse.from(
+                        commandService.changeDepartment(memberId, request.departmentId(), request.track())));
     }
 
     @Override
