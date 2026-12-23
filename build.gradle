@@ -71,6 +71,8 @@ dependencies {
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
 
     implementation("org.apache.pdfbox:pdfbox:3.0.3")
+    // 학교 누리집의 식단과 학사일정 표 해석
+    implementation("org.jsoup:jsoup:1.24.1")
     // Swagger가 가져오는 3.17.0으로 내려가지 않도록 현재 버전을 명시한다.
     implementation("org.apache.commons:commons-lang3:3.18.0")
 

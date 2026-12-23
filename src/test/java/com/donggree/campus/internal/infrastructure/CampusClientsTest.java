@@ -1,0 +1,90 @@
+package com.donggree.campus.internal.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import com.donggree.campus.internal.domain.AcademicEvent;
+import com.donggree.campus.internal.domain.ReadingRoom;
+import com.donggree.campus.internal.domain.Weather;
+import com.donggree.campus.internal.domain.Weather.Sky;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+class CampusClientsTest {
+
+    private final RestClient.Builder builder = RestClient.builder();
+    private final MockRestServiceServer server =
+            MockRestServiceServer.bindTo(builder).build();
+    private final CampusHttp http = new CampusHttp(builder.build());
+
+    @Test
+    void 날씨를_정수로_읽고_값이_없으면_실패한다() {
+        respond(
+                "https://api.open-meteo.com/",
+                """
+                {"current":{"temperature_2m":7.8},"daily":{"weather_code":[61],"temperature_2m_max":[8.4],
+                "temperature_2m_min":[-0.6],"precipitation_probability_max":[70]}}""");
+        assertThat(new OpenMeteoWeatherClient(http, new ObjectMapper()).fetch())
+                .isEqualTo(new Weather(8, 8, -1, 70, Sky.RAIN));
+    }
+
+    @Test
+    void 날씨_값이_없으면_실패한다() {
+        respond("https://api.open-meteo.com/", "{}");
+        assertThatThrownBy(() -> new OpenMeteoWeatherClient(http, new ObjectMapper()).fetch())
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,CLEAR", "3,CLOUDY", "45,FOG", "61,RAIN", "80,RAIN", "71,SNOW", "86,SNOW", "95,THUNDER"})
+    void 날씨_코드를_묶는다(int code, Sky expected) {
+        assertThat(Sky.fromWmoCode(code)).isEqualTo(expected);
+    }
+
+    @Test
+    void 중앙도서관_열람실만_읽는다() {
+        respond(
+                "https://lib.dongguk.edu/",
+                """
+                {"data":{"list":[
+                {"name":"IF Zone","branch":{"id":1},"seats":{"total":79,"available":78}},
+                {"name":"세스코열람실","branch":{"id":3},"seats":{"total":258,"available":252}}]}}""");
+        assertThat(new LibraryReadingRoomClient(http, new ObjectMapper()).fetch())
+                .containsExactly(new ReadingRoom("IF Zone", 78, 79));
+    }
+
+    @Test
+    void 학사일정에서_학부생과_관계없는_일정을_빼고_이른_순으로_준다() {
+        String html = "<div class='schedule'><table>"
+                + row("2027.02.01. ~ 2027.02.05.", "2027학년도 1학기 학부 수강 신청<a>바로가기</a><p>(주관부서: 학사지원팀)</p>")
+                + row("2026.12.14.", "종강<p></p>")
+                + row("2027.01.04. ~ 2027.01.07.", "2027학년도 1학기 복학 신청(1차)<p>(주관부서: 학사지원팀/대학원실)</p>")
+                + row("2027.01.18. ~ 2027.01.29.", "일반대학원 종합시험 접수<p>(주관부서: 대학원실)</p>")
+                + row("2026.12.21. ~ 2026.12.28.", "2027학년도 1학기 학·석사연계과정 신청<p>(주관부서: 대학원실)</p>")
+                + "</table></div>";
+        assertThat(SchoolAcademicEventClient.parse(html))
+                .containsExactly(
+                        new AcademicEvent("종강", LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 14)),
+                        new AcademicEvent("1학기 복학 신청(1차)", LocalDate.of(2027, 1, 4), LocalDate.of(2027, 1, 7)),
+                        new AcademicEvent("1학기 학부 수강 신청", LocalDate.of(2027, 2, 1), LocalDate.of(2027, 2, 5)));
+        assertThatThrownBy(() -> SchoolAcademicEventClient.parse("<p>점검 중</p>"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    private void respond(String url, String body) {
+        server.expect(requestTo(Matchers.startsWith(url))).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+    }
+
+    private static String row(String date, String title) {
+        return "<tr><th>월</th><td>" + date + "</td><td>" + title + "</td></tr>";
+    }
+}
