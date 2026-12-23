@@ -8,6 +8,7 @@ import com.donggree.transcript.internal.domain.enums.Grade;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -74,6 +75,47 @@ class TranscriptRepositoryTest {
         assertThat(transcriptRepository.copyLatestCourseRecordsAnonymouslyByMemberId(1L))
                 .isZero();
         assertThat(count("SELECT count(*) FROM anonymous_course_record")).isEqualTo(2);
+    }
+
+    @Test
+    void 학과를_바꾼_회원의_익명_복사는_원래_이수구분과_영역을_남긴다() {
+        Transcript transcript = saveTranscript(1L);
+        transcript.addCourseRecord("2023-2", "전공", "전문", "CSE2001", "알고리즘", 3, Grade.B_PLUS, false);
+        transcript.addCourseRecord("2023-2", "전공", null, "CSE2002", "운영체제", 3, Grade.B_PLUS, false);
+        transcript.changeReportDepartment(200L);
+        transcriptRepository.saveAndFlush(transcript);
+
+        transcriptRepository.copyLatestCourseRecordsAnonymouslyByMemberId(1L);
+
+        assertThat(count("SELECT count(*) FROM course_record WHERE course_code IN ('CSE2001', 'CSE2002')"
+                        + " AND course_type_name = '일교' AND area_name = '자선'"))
+                .isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM anonymous_course_record WHERE course_type_name = '전공'"
+                        + " AND (course_code = 'CSE2001' AND area_name = '전문'"
+                        + " OR course_code = 'CSE2002' AND area_name IS NULL)"))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void 학과를_바꿔도_과목은_저장한_순서로_읽는다() {
+        Transcript transcript = saveTranscript(1L);
+        transcript.addCourseRecord("2023-2", "전공", "전문", "CSE2001", "알고리즘", 3, Grade.B_PLUS, false);
+        transcript.addCourseRecord("2023-2", "공교", null, "RGC0001", "교양", 3, Grade.B_PLUS, false);
+        transcriptRepository.saveAndFlush(transcript);
+        entityManager.clear();
+        List<String> before = codes();
+
+        transcriptRepository.findByMemberId(1L).orElseThrow().changeReportDepartment(200L);
+        transcriptRepository.flush();
+        entityManager.clear();
+
+        assertThat(codes()).isEqualTo(before).endsWith("CSE2001", "RGC0001");
+    }
+
+    private List<String> codes() {
+        return transcriptRepository.findByMemberId(1L).orElseThrow().getCourseRecords().stream()
+                .map(CourseRecord::getCourseCode)
+                .toList();
     }
 
     private long count(String sql) {

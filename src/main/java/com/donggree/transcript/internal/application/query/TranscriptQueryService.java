@@ -49,7 +49,7 @@ public class TranscriptQueryService {
                 transcript.getAcademicStatus(),
                 transcript.getTotalCredits(),
                 transcript.getGpa(),
-                transcript.calculateMajorGpa(),
+                transcript.calculateOriginalMajorGpa(),
                 transcript.calculateDualMajor1Gpa(),
                 transcript.getCompletedSemesters(),
                 transcript.getCreatedAt(),

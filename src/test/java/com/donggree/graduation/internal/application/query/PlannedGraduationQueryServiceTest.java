@@ -410,12 +410,19 @@ class PlannedGraduationQueryServiceTest {
     }
 
     @Test
-    void 신입생에게_일반과정_요건이_없으면_심화과정_요건으로_판정한다() {
-        given(curriculum.findActiveRequirementSet(200L, 2023, false)).willReturn(Optional.empty());
+    void 신입생은_심화과정_요건을_먼저_쓰고_없으면_일반과정_요건으로_판정한다() {
         given(curriculum.findActiveRequirementSet(200L, 2023, true))
                 .willReturn(Optional.of(new RequirementSetView(10L, 200L, 2020, 2025)));
+        given(curriculum.findActiveRequirementSet(200L, 2023, false))
+                .willReturn(Optional.of(new RequirementSetView(99L, 200L, 2020, 2025)));
+        given(curriculum.findActiveRequirementSet(400L, 2023, true)).willReturn(Optional.empty());
+        given(curriculum.findActiveRequirementSet(400L, 2023, false))
+                .willReturn(Optional.of(new RequirementSetView(10L, 400L, 2020, 2025)));
 
+        // 일반과정 세트(99)에는 규칙이 없으므로 130학점이면 심화과정 세트를 쓴 것이다.
         assertThat(service.evaluate(new NewStudent(2023, 200L), List.of()).targetCredits())
+                .isEqualTo(130);
+        assertThat(service.evaluate(new NewStudent(2023, 400L), List.of()).targetCredits())
                 .isEqualTo(130);
         assertThatThrownBy(() -> service.evaluate(new NewStudent(2023, 300L), List.of()))
                 .isInstanceOf(GeneralException.class);

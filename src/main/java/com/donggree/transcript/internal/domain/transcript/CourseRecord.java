@@ -31,6 +31,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CourseRecord {
 
+    private static final String GENERAL_ELECTIVE_TYPE = "일교";
+    private static final String FREE_ELECTIVE_AREA = "자선";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -51,6 +54,10 @@ public class CourseRecord {
 
     @Column(name = "area_name", length = 30)
     private String areaName;
+
+    /** 이수구분이 달라지기 전의 이수영역. originalCourseTypeName이 있을 때만 의미가 있고, 원래 영역이 없었으면 null이다. */
+    @Column(name = "original_area_name", length = 30)
+    private String originalAreaName;
 
     @Column(name = "course_code", length = 10)
     private String courseCode;
@@ -115,24 +122,40 @@ public class CourseRecord {
         this.transcript = transcript;
     }
 
-    /** 처음 바꿀 때의 이수구분만 원래 값으로 남긴다. */
-    void changeCourseType(String courseTypeName) {
-        if (Objects.equals(this.courseTypeName, courseTypeName)) return;
-        if (originalCourseTypeName == null) originalCourseTypeName = this.courseTypeName;
-        this.courseTypeName = courseTypeName;
+    /** 새 학과에서 전공이 아닌 과목으로 돌린다. 처음 바꿀 때의 이수구분과 이수영역만 원래 값으로 남긴다. */
+    void changeToFreeElective() {
+        if (originalCourseTypeName == null) {
+            originalCourseTypeName = courseTypeName;
+            originalAreaName = areaName;
+        }
+        courseTypeName = GENERAL_ELECTIVE_TYPE;
+        areaName = FREE_ELECTIVE_AREA;
     }
 
-    void restoreCourseType() {
+    void restoreOriginal() {
         if (originalCourseTypeName == null) return;
         courseTypeName = originalCourseTypeName;
+        areaName = originalAreaName;
         originalCourseTypeName = null;
+        originalAreaName = null;
     }
 
-    /** 수강 이력을 통째로 바꿔도 학과를 되돌릴 수 있도록 바뀌기 전 기록의 원래 이수구분을 잇는다. */
-    void inheritOriginalCourseType(CourseRecord previous) {
-        String original =
-                previous.originalCourseTypeName != null ? previous.originalCourseTypeName : previous.courseTypeName;
-        boolean changed = previous.originalCourseTypeName != null || !Objects.equals(original, courseTypeName);
-        originalCourseTypeName = changed ? original : null;
+    /**
+     * 수강 이력을 통째로 바꿔도 학과를 되돌릴 수 있도록 바뀌기 전 기록의 원래 값을 잇는다.
+     * 다시 전공으로 고르면서 영역을 그대로 뒀다면 영역별 전공 학점을 셀 수 있게 원래 영역을 되살린다.
+     */
+    void inheritOriginal(CourseRecord previous) {
+        boolean previouslyChanged = previous.originalCourseTypeName != null;
+        if (!previouslyChanged && Objects.equals(previous.courseTypeName, courseTypeName)) return;
+        originalCourseTypeName = previous.getUnchangedCourseTypeName();
+        originalAreaName = previouslyChanged ? previous.originalAreaName : previous.areaName;
+        if (previouslyChanged && FREE_ELECTIVE_AREA.equals(areaName) && !GENERAL_ELECTIVE_TYPE.equals(courseTypeName)) {
+            areaName = originalAreaName;
+        }
+    }
+
+    /** 졸업 요건 기준 학과를 바꾸기 전의 이수구분. 바뀐 적이 없으면 지금 이수구분이다. */
+    String getUnchangedCourseTypeName() {
+        return originalCourseTypeName != null ? originalCourseTypeName : courseTypeName;
     }
 }

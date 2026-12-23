@@ -13,7 +13,7 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
     /**
      * 탈퇴 회원의 가장 최근 성적표(id가 가장 큰 것, 소프트 삭제 여부 무관) 수강 내역을 개인을 알 수 없는 익명 수강 기록으로 복사한다.
      * 회원·성적·시각 정보 없이 학과·입학년도·과목·이수 학기만 남기고, 한 사람의 묶음은 무작위 basket_id 하나를 쓴다.
-     * 졸업 요건 기준 학과를 바꾼 회원도 성적표의 원래 학과와 이수구분을 남긴다. 원본 삭제 전에 같은 트랜잭션에서 호출한다. 남은 성적표가 없으면 아무것도 넣지 않는다.
+     * 졸업 요건 기준 학과를 바꾼 회원도 성적표의 원래 학과와 이수구분, 이수영역을 남긴다. 원본 삭제 전에 같은 트랜잭션에서 호출한다. 남은 성적표가 없으면 아무것도 넣지 않는다.
      */
     @Modifying(flushAutomatically = true)
     @Query(
@@ -23,7 +23,9 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
                             + " INSERT INTO anonymous_course_record (basket_id, department_id, admission_year, course_code,"
                             + " course_name, course_type_name, area_name, credits, semester, is_retake)"
                             + " SELECT l.basket_id, l.department_id, l.admission_year, c.course_code, c.course_name,"
-                            + " COALESCE(c.original_course_type_name, c.course_type_name), c.area_name, c.credits, c.semester,"
+                            + " COALESCE(c.original_course_type_name, c.course_type_name),"
+                            + " CASE WHEN c.original_course_type_name IS NULL THEN c.area_name ELSE c.original_area_name END,"
+                            + " c.credits, c.semester,"
                             + " c.is_retake"
                             + " FROM latest l JOIN course_record c ON c.transcript_id = l.id",
             nativeQuery = true)

@@ -603,12 +603,15 @@ class TranscriptTest {
         assertThat(transcript.getDepartmentId()).isEqualTo(100L);
         assertThat(transcript.getEffectiveDepartmentId()).isEqualTo(200L);
         assertThat(courseTypes(transcript)).containsExactly("일교", "일교", "일교", "공교", "복수1");
+        assertThat(areas(transcript)).containsExactly("자선", "자선", "자선", null, null);
         assertThat(transcript.calculateMajorGpa()).isNull();
+        assertThat(transcript.calculateOriginalMajorGpa()).isEqualByComparingTo("4.00");
 
         transcript.restoreDepartment();
 
         assertThat(transcript.getEffectiveDepartmentId()).isEqualTo(100L);
         assertThat(courseTypes(transcript)).containsExactly("전공", "전필", "전선", "공교", "복수1");
+        assertThat(areas(transcript)).containsExactly("전문", "전문", "전문", null, null);
         assertThat(transcript.getCourseRecords())
                 .extracting(CourseRecord::getOriginalCourseTypeName)
                 .containsOnlyNulls();
@@ -637,6 +640,22 @@ class TranscriptTest {
     }
 
     @Test
+    void 다시_전공으로_고른_과목은_영역을_그대로_두면_원래_영역이_되고_직접_고친_영역은_지킨다() {
+        Transcript transcript = transcriptWithMajors();
+        transcript.changeReportDepartment(200L);
+
+        transcript.replaceCourseRecords(List.of(
+                data("2023-1", "MAJ0001", "전공", "자선"),
+                data("2023-1", "MAJ0002", "전공", "기초"),
+                data("2023-2", "MAJ0003", "일교", "자선")));
+        assertThat(areas(transcript)).containsExactly("전문", "기초", "자선");
+
+        transcript.restoreDepartment();
+        assertThat(courseTypes(transcript)).containsExactly("전공", "전필", "전선");
+        assertThat(areas(transcript)).containsExactly("전문", "전문", "전문");
+    }
+
+    @Test
     void 원래_학과에서_고친_이수구분은_되돌릴_값으로_남기지_않는다() {
         Transcript transcript = transcriptWithMajors();
 
@@ -657,7 +676,17 @@ class TranscriptTest {
     }
 
     private static CourseRecordData data(String semester, String code, String type) {
-        return new CourseRecordData(semester, type, null, code, code, 3, Grade.A_ZERO, false);
+        return data(semester, code, type, null);
+    }
+
+    private static CourseRecordData data(String semester, String code, String type, String area) {
+        return new CourseRecordData(semester, type, area, code, code, 3, Grade.A_ZERO, false);
+    }
+
+    private static List<String> areas(Transcript transcript) {
+        return transcript.getCourseRecords().stream()
+                .map(CourseRecord::getAreaName)
+                .toList();
     }
 
     private static List<String> courseTypes(Transcript transcript) {

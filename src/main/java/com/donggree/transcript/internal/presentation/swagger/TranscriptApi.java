@@ -82,8 +82,8 @@ public interface TranscriptApi {
 
     @Operation(
             summary = "졸업 요건을 확인할 학과 변경",
-            description = "성적표의 원래 학과는 그대로 두고 졸업 요건 기준만 바꾼다. 제1전공 과목은 모두 일반교양이 되고 수강 로드맵에 담은 과목은 비워진다. "
-                    + "departmentId가 null이면 원래 학과와 이수구분으로 되돌린다. 고를 수 없는 학과면 400(TRANSCRIPT400_6)을 반환한다.")
+            description = "성적표의 원래 학과는 그대로 두고 졸업 요건 기준만 바꾼다. 제1전공 과목은 모두 이수구분 일교, 이수영역 자선이 되고 수강 로드맵에 담은 과목은 비워진다. "
+                    + "departmentId가 null이면 원래 학과와 이수구분, 이수영역으로 되돌린다. 고를 수 없는 학과면 400(TRANSCRIPT400_6)을 반환한다.")
     ApiResponse<TranscriptReportResponse> changeReportDepartment(
             @Parameter(hidden = true) Long memberId, ReportDepartmentRequest request);
 }

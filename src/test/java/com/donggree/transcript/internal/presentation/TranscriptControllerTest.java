@@ -188,7 +188,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.meta.majorGpa")
                                         .type(JsonFieldType.NUMBER)
                                         .optional()
-                                        .description("현재 전공·전필 과목의 학점 가중평점 (F 포함, P·NP 제외, 계산 가능한 학점이 없으면 null)"),
+                                        .description(
+                                                "원래 학과의 전공 과목 학점 가중평점 (F 포함, P와 NP 제외, 졸업 요건 기준 학과를 바꿔도 유지, 계산 가능한 학점이 없으면 null)"),
                                 fieldWithPath("result.meta.dualMajor1Gpa")
                                         .type(JsonFieldType.NUMBER)
                                         .optional()
