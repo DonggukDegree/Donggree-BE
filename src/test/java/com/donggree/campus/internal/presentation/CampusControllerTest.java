@@ -39,7 +39,7 @@ class CampusControllerTest extends RestDocsSupport {
     void 오늘의_캠퍼스를_조회한다() throws Exception {
         given(board.read())
                 .willReturn(new CampusReadModel(
-                        new Weather(8, 8, 1, Sky.CLEAR, new Rain(15, false)),
+                        new Weather(8, 8, 1, Sky.CLEAR, new Rain(15, false), 4),
                         FineDust.of(42, 32),
                         List.of(new ReadingRoom(Library.CENTRAL, "IF Zone", 2, 78, 79)),
                         List.of(new CafeteriaMenu(
@@ -62,6 +62,7 @@ class CampusControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.weather.lowest").description("오늘 최저 기온"),
                                 fieldWithPath("result.weather.sky")
                                         .description("지금 날씨. CLEAR, CLOUDY, FOG, RAIN, SNOW, THUNDER"),
+                                fieldWithPath("result.weather.maxGust").description("지금부터 자정 사이의 최대 순간풍속(m/s)"),
                                 fieldWithPath("result.weather.rain")
                                         .description("지금부터 자정 사이에 처음 오는 비나 눈. 예보가 없으면 null"),
                                 fieldWithPath("result.weather.rain.startHour").description("시작하는 시(0~23)"),

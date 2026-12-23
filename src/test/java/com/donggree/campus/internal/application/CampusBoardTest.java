@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class CampusBoardTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 23, 12, 0);
-    private static final Weather WEATHER = new Weather(8, 8, 1, Sky.CLEAR, null);
+    private static final Weather WEATHER = new Weather(8, 8, 1, Sky.CLEAR, null, 4);
     private static final List<Meal> MEALS = List.of(new Meal("중식", "집밥", "7,000원", List.of("김치찜")));
 
     private final WeatherClient weatherClient = mock(WeatherClient.class);

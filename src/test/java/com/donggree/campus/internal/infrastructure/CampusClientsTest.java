@@ -33,7 +33,7 @@ class CampusClientsTest {
     @Test
     void 날씨를_정수로_읽고_지금_이후_첫_비를_찾는다() {
         respond("https://api.open-meteo.com/", weather("[90,10,59,60,95]", "[61,3,3,3,71]"));
-        assertThat(weatherAt(1).fetch()).isEqualTo(new Weather(8, 8, -1, Sky.CLOUDY, new Rain(3, false)));
+        assertThat(weatherAt(1).fetch()).isEqualTo(new Weather(8, 8, -1, Sky.CLOUDY, new Rain(3, false), 16));
     }
 
     @Test
@@ -59,7 +59,8 @@ class CampusClientsTest {
     private static String weather(String probabilities, String codes) {
         return """
                 {"current":{"temperature_2m":7.8,"weather_code":3},
-                "hourly":{"precipitation_probability":%s,"weather_code":%s},
+                "hourly":{"precipitation_probability":%s,"weather_code":%s,
+                "wind_gusts_10m":[20.1,3.2,15.6]},
                 "daily":{"temperature_2m_max":[8.4],"temperature_2m_min":[-0.6]}}"""
                 .formatted(probabilities, codes);
     }
