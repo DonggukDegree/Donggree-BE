@@ -79,8 +79,8 @@ services:
       SCHOOL_EMAIL_CODE_SECRET: ${SCHOOL_EMAIL_CODE_SECRET:-${JWT_SECRET}}
       SCHOOL_EMAIL_MAIL_WORKERS: ${SCHOOL_EMAIL_MAIL_WORKERS:-3}
       SCHOOL_EMAIL_MAIL_QUEUE_CAPACITY: ${SCHOOL_EMAIL_MAIL_QUEUE_CAPACITY:-36}
-      # 기능 플래그. 출시 전 서비스는 비워 두면 꺼진다.
-      FEATURE_ROADMAP: ${FEATURE_ROADMAP:-false}
+      # 기능 플래그. 비워 두면 기본값을 쓰고, 문제가 생기면 false로 끈다.
+      FEATURE_ROADMAP: ${FEATURE_ROADMAP:-true}
       # 운영 알림 디스코드 웹훅. 비우면 알림을 보내지 않는다.
       DISCORD_REPORT_WEBHOOK_URL: ${DISCORD_REPORT_WEBHOOK_URL:-}
       DISCORD_STAFF_WEBHOOK_URL: ${DISCORD_STAFF_WEBHOOK_URL:-}
