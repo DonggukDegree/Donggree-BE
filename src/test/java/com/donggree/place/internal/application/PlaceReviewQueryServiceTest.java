@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.global.config.FeatureFlags;
 import com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel;
 import com.donggree.place.internal.application.readmodel.PlaceReviewReadModel;
 import com.donggree.place.internal.domain.PlaceFixtures;
@@ -38,8 +39,12 @@ class PlaceReviewQueryServiceTest {
     private final PlaceQueries placeQueries = mock(PlaceQueries.class);
     private final UserLookupService userLookupService = mock(UserLookupService.class);
     private final TranscriptLookupService transcriptLookupService = mock(TranscriptLookupService.class);
-    private final PlaceReviewQueryService service = new PlaceReviewQueryService(
-            placeRepository, reviewRepository, placeQueries, userLookupService, transcriptLookupService);
+    private final PlaceReviewQueryService service = serviceWith(new FeatureFlags(Map.of()));
+
+    private PlaceReviewQueryService serviceWith(FeatureFlags flags) {
+        return new PlaceReviewQueryService(
+                placeRepository, reviewRepository, placeQueries, userLookupService, transcriptLookupService, flags);
+    }
 
     @BeforeEach
     void setUp() {
@@ -79,6 +84,7 @@ class PlaceReviewQueryServiceTest {
 
     @Test
     void 작성자_성장_단계는_이수_학기로_정하고_탈퇴_작성자는_null이다() {
+        PlaceReviewQueryService service = serviceWith(new FeatureFlags(Map.of("pwa", true)));
         PlaceReview withdrawn = review(151, 999);
         given(userLookupService.findProfiles(any()))
                 .willReturn(Map.of(
@@ -94,6 +100,28 @@ class PlaceReviewQueryServiceTest {
         assertThat(page.reviews())
                 .extracting(PlaceReviewReadModel::authorGrowthStage)
                 .containsExactly(3, 1, 4, null);
+    }
+
+    @Test
+    void PWA_출시_전에는_목록과_내_리뷰에서_학기를_조회하지_않고_성장_단계를_생략한다() {
+        PlaceReview mine = review(170, MEMBER_ID);
+        given(userLookupService.findProfiles(any()))
+                .willReturn(Map.of(
+                        MEMBER_ID,
+                        new MemberProfile(MEMBER_ID, "학생", null, false),
+                        103L,
+                        new MemberProfile(103L, "교직원", null, true)));
+        given(placeQueries.findListedReviews(PLACE_ID, null, 11)).willReturn(List.of(mine, review(169, 103)));
+        given(reviewRepository.findByPlaceIdAndAuthorIdAndDeletedAtIsNull(PLACE_ID, MEMBER_ID))
+                .willReturn(Optional.of(mine));
+
+        PlaceReviewPageReadModel page = service.getReviews(MEMBER_ID, PLACE_ID, null);
+        PlaceReviewPageReadModel guest = service.getReviews(null, PLACE_ID, null);
+
+        assertThat(page.myReview().authorGrowthStage()).isNull();
+        assertThat(page.reviews()).allMatch(review -> review.authorGrowthStage() == null);
+        assertThat(guest.reviews()).allMatch(review -> review.authorGrowthStage() == null);
+        then(transcriptLookupService).shouldHaveNoInteractions();
     }
 
     @Test
