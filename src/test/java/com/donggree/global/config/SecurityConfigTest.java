@@ -51,7 +51,12 @@ import org.springframework.web.bind.annotation.RestController;
 // 운영처럼 클래스 프록시를 쓰게 한다. 없으면 Swagger 인터페이스를 구현한 @PreAuthorize 컨트롤러가
 // 인터페이스 프록시가 되어 핸들러 매핑에서 빠진다.
 @ImportAutoConfiguration(AopAutoConfiguration.class)
-@Import({SecurityConfig.class, ServletFilterConfig.class, SecurityConfigTest.TestConfig.class})
+@Import({
+    com.donggree.transcript.internal.presentation.TranscriptReportAssembler.class,
+    SecurityConfig.class,
+    ServletFilterConfig.class,
+    SecurityConfigTest.TestConfig.class
+})
 class SecurityConfigTest {
     @Autowired
     private MeterRegistry meterRegistry;
