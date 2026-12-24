@@ -1,15 +1,19 @@
 package com.donggree.transcript.internal.domain.transcript;
 
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.entity.BaseEntity;
 import com.donggree.transcript.internal.domain.enums.Grade;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -17,6 +21,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -35,6 +41,8 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Transcript extends BaseEntity {
+
+    private static final Set<String> FIRST_MAJOR_TYPES = Set.of("전공", "전필", "전선");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,6 +64,15 @@ public class Transcript extends BaseEntity {
 
     @Column(name = "department_id")
     private Long departmentId;
+
+    /** 학생이 졸업 요건을 확인하려고 고른 학과. 고르지 않았으면 null이고 성적표의 원래 학과로 판정한다. */
+    @Column(name = "report_department_id")
+    private Long reportDepartmentId;
+
+    /** 고른 학과가 심화과정과 일반과정을 나눌 때 함께 고른 과정. 나누지 않는 학과면 null이다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "report_track", length = 10)
+    private StudentTrack reportTrack;
 
     @Column(name = "sub_major1_id")
     private Long subMajor1Id;
@@ -114,7 +131,9 @@ public class Transcript extends BaseEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    // 이수구분만 바꿔도 화면의 과목 순서가 달라지지 않도록 저장한 순서로 읽는다.
     @OneToMany(mappedBy = "transcript", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
     private List<CourseRecord> courseRecords = new ArrayList<>();
 
     private Transcript(TranscriptCreateData data) {
@@ -189,9 +208,10 @@ public class Transcript extends BaseEntity {
      * 치환 후 학점 수와 평점 평균을 재계산하여 메타 값을 갱신한다.
      */
     public void replaceCourseRecords(List<CourseRecordData> newRecords) {
+        List<CourseRecord> previousRecords = new ArrayList<>(courseRecords);
         courseRecords.clear();
         for (CourseRecordData data : newRecords) {
-            addCourseRecord(
+            CourseRecord added = addCourseRecord(
                     data.semester(),
                     data.courseTypeName(),
                     data.areaName(),
@@ -200,8 +220,64 @@ public class Transcript extends BaseEntity {
                     data.credits(),
                     data.grade(),
                     data.retake());
+            if (reportDepartmentId != null) inheritOriginal(added, previousRecords);
         }
         recalculateCreditsAndGpa();
+    }
+
+    /** 같은 학기의 같은 학수번호를 같은 수강 기록으로 보고 한 번씩만 잇는다. */
+    private static void inheritOriginal(CourseRecord added, List<CourseRecord> previousRecords) {
+        previousRecords.stream()
+                .filter(previous -> previous.getSemester().equals(added.getSemester())
+                        && Objects.equals(previous.getCourseCode(), added.getCourseCode()))
+                .findFirst()
+                .ifPresent(previous -> {
+                    added.inheritOriginal(previous);
+                    previousRecords.remove(previous);
+                });
+    }
+
+    /**
+     * 졸업 요건을 확인할 학과를 바꾸고 제1전공 과목의 이수구분은 일교, 이수영역은 자선으로 돌린다.
+     * 새 학과에서도 전공으로 인정되는 과목은 학생이 직접 다시 고른다. 원래 학과와 이수구분, 이수영역은 남겨 둔다.
+     * 같은 학과에서 과정만 바꾸면 전공 과목은 그대로이므로 직접 고친 이수구분을 지킨다.
+     *
+     * @param track 과정을 나누지 않는 학과면 null
+     */
+    public void changeReportDepartment(Long departmentId, StudentTrack track) {
+        if (departmentId == null) throw new IllegalArgumentException("departmentId must not be null");
+        if (departmentId.equals(reportDepartmentId)) {
+            this.reportTrack = track;
+            return;
+        }
+        restoreDepartment();
+        this.reportDepartmentId = departmentId;
+        this.reportTrack = track;
+        courseRecords.stream()
+                .filter(record -> isFirstMajor(record.getCourseTypeName()))
+                .forEach(CourseRecord::changeToFreeElective);
+    }
+
+    /** 성적표의 원래 학과와 이수구분, 이수영역으로 되돌린다. 학과를 바꾼 뒤 추가한 과목은 그대로 둔다. */
+    public void restoreDepartment() {
+        this.reportDepartmentId = null;
+        this.reportTrack = null;
+        courseRecords.forEach(CourseRecord::restoreOriginal);
+    }
+
+    // 이수구분이 없는 과목도 있다. Set.of는 null을 물으면 예외를 던진다.
+    private static boolean isFirstMajor(String courseTypeName) {
+        return courseTypeName != null && FIRST_MAJOR_TYPES.contains(courseTypeName);
+    }
+
+    /** 졸업 요건을 판정할 학과. */
+    public Long getEffectiveDepartmentId() {
+        return reportDepartmentId != null ? reportDepartmentId : departmentId;
+    }
+
+    /** 졸업 요건을 심화과정으로 판정할지 여부. 성적표의 공학인증심화대상 값은 원래 학과에만 쓴다. */
+    public boolean isEffectiveEngineeringCertified() {
+        return reportDepartmentId != null ? reportTrack == StudentTrack.ADVANCED : engineeringCertified;
     }
 
     /**
@@ -227,19 +303,27 @@ public class Transcript extends BaseEntity {
     /** 현재 수강 이력의 전공·전필 평점. 평가 가능한 학점이 없으면 0점과 구별하기 위해 null을 반환한다. */
     public BigDecimal calculateMajorGpa() {
         return calculateGpa(courseRecords.stream()
-                .filter(r -> "전공".equals(r.getCourseTypeName())
-                        || "전필".equals(r.getCourseTypeName())
-                        || "전선".equals(r.getCourseTypeName()))
+                .filter(record -> isFirstMajor(record.getCourseTypeName()))
                 .toList());
     }
 
-    /** 복수1 평점만 계산한다. 복수전공 미등록 또는 평가 가능한 학점이 없으면 null을 반환한다. */
+    /** 성적표 기본 정보에 보여 줄 전공 평점. 졸업 요건 기준 학과를 바꿔도 원래 학과의 전공 과목으로 계산한다. */
+    public BigDecimal calculateOriginalMajorGpa() {
+        return calculateGpa(courseRecords.stream()
+                .filter(record -> isFirstMajor(record.getUnchangedCourseTypeName()))
+                .toList());
+    }
+
+    /**
+     * 성적표 기본 정보에 보여 줄 복수1 평점. 졸업 요건 기준 학과를 바꾼 뒤 고친 이수구분은 반영하지 않는다.
+     * 복수전공 미등록 또는 평가 가능한 학점이 없으면 null을 반환한다.
+     */
     public BigDecimal calculateDualMajor1Gpa() {
         if (dualMajor1Id == null) {
             return null;
         }
         return calculateGpa(courseRecords.stream()
-                .filter(r -> "복수1".equals(r.getCourseTypeName()))
+                .filter(r -> "복수1".equals(r.getUnchangedCourseTypeName()))
                 .toList());
     }
 

@@ -21,6 +21,9 @@ public interface CurriculumLookupService {
     /** ID 목록으로 Department 이름을 일괄 조회한다. 결과는 id → 학과명 맵으로 반환한다. */
     Map<Long, String> findDepartmentNamesByIds(List<Long> departmentIds);
 
+    /** 단과대 이동으로 학과명이 같은 다른 학과까지 포함한 ID 목록. 등록되지 않은 학과면 빈 목록 반환. */
+    List<Long> findDepartmentIdsWithSameName(Long departmentId);
+
     /** Department ID로 소속 단과대학명을 조회한다. 등록되지 않은 학과면 빈 Optional 반환. */
     Optional<String> findCollegeNameByDepartmentId(Long departmentId);
 
@@ -35,6 +38,9 @@ public interface CurriculumLookupService {
      */
     Optional<RequirementSetView> findActiveRequirementSet(
             Long departmentId, int admissionYear, boolean engineeringCertified);
+
+    /** 입학년도에 적용할 활성 졸업 요건 세트가 하나라도 있는 학과와 그 과정을 단과대, 학과 이름순으로 조회한다. */
+    List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear);
 
     /** requirement_set_id에 속한 졸업 규칙 전체를 조회한다. */
     List<GraduationRuleView> findGraduationRules(Long requirementSetId);

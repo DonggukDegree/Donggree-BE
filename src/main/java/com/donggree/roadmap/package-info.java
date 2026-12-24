@@ -5,8 +5,10 @@
             "global :: auth",
             "global :: diagnostics",
             "global :: entity",
+            "curriculum",
             "graduation",
             "transcript",
+            "transcript :: event",
             "user",
             "user :: event"
         })

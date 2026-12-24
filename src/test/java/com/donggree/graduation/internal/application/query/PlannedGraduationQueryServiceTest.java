@@ -2,6 +2,7 @@ package com.donggree.graduation.internal.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
@@ -13,8 +14,11 @@ import com.donggree.curriculum.CourseType;
 import com.donggree.curriculum.CurriculumLookupService;
 import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.graduation.NewStudent;
 import com.donggree.graduation.PlannedCourse;
+import com.donggree.graduation.PlannedGraduationService.CourseCandidate;
 import com.donggree.graduation.PlannedGraduationView;
 import com.donggree.graduation.PlannedGraduationView.Check;
 import com.donggree.graduation.PlannedGraduationView.CodeStatus;
@@ -341,6 +345,38 @@ class PlannedGraduationQueryServiceTest {
     }
 
     @Test
+    void 과목마다_담을_요건을_필수_영역_이수구분_순으로_찾고_이수한_과목은_뺀다() {
+        rule(
+                "REQUIRED_COURSE",
+                CourseType.FIRST_MAJOR,
+                "자료구조는 필수 과목입니다.",
+                "{\"courseCodes\":[\"CSE2017\",\"CSC2007\"]}");
+        classify("RGC1050", CourseType.COMMON_GENERAL, "리더십", null, null);
+        classify("RGC1010", CourseType.COMMON_GENERAL, "명작", null, null);
+        transcript(true, false, record("CSE1001", "전공", 3, true), record("CSE1002", "전공", 3, false));
+
+        assertThat(service.findRequirementKeys(
+                        MEMBER_ID,
+                        List.of(
+                                new CourseCandidate("CSC2007", "전공"),
+                                new CourseCandidate("RGC1050", "공교"),
+                                new CourseCandidate("RGC1010", "일교"),
+                                new CourseCandidate("CSE4001", "전공"),
+                                new CourseCandidate("LIB0001", "일교"),
+                                new CourseCandidate("CSE1001", "전공"),
+                                new CourseCandidate("CSE1002", "전공"),
+                                new CourseCandidate("PRI4001", "학기"),
+                                new CourseCandidate("ETC0001", "기타"))))
+                .containsOnly(
+                        Map.entry("CSC2007", "required:FIRST_MAJOR:CSE2017"),
+                        Map.entry("RGC1050", "area:COMMON_GENERAL:리더십"),
+                        Map.entry("RGC1010", "free:COMMON_GENERAL"),
+                        Map.entry("CSE4001", MAJOR),
+                        Map.entry("LIB0001", "free:LIBERAL_ARTS"),
+                        Map.entry("CSE1002", MAJOR));
+    }
+
+    @Test
     void 성적표가_없으면_학업_리포트와_같은_404다() {
         given(transcripts.findByMemberId(MEMBER_ID)).willReturn(Optional.empty());
 
@@ -357,6 +393,34 @@ class PlannedGraduationQueryServiceTest {
 
     private static PlannedCourse course(String id, String semester, String key, String code, boolean english) {
         return new PlannedCourse(id, semester, RequirementKey.parse(key), code, 3, english);
+    }
+
+    @Test
+    void 성적표가_없는_신입생은_고른_학과의_요건을_처음부터_모두_남긴다() {
+        NewStudent student = new NewStudent(2023, 100L, null);
+
+        PlannedGraduationView view = service.evaluate(student, List.of());
+
+        assertThat(view.earnedCredits()).isZero();
+        assertThat(view.targetCredits()).isEqualTo(130);
+        assertThat(view.groups())
+                .extracting(Group::name, Group::remainingCredits)
+                .contains(tuple("공통교양", 17), tuple("제1전공", 72));
+        assertThat(service.findRequirementKeys(student, List.of(new CourseCandidate("RGC1080", "공교"))))
+                .containsEntry("RGC1080", EAS1);
+    }
+
+    @Test
+    void 신입생은_고른_과정의_요건으로_판정한다() {
+        given(curriculum.findActiveRequirementSet(200L, 2023, true))
+                .willReturn(Optional.of(new RequirementSetView(10L, 200L, 2020, 2025)));
+        given(curriculum.findActiveRequirementSet(200L, 2023, false)).willReturn(Optional.empty());
+
+        assertThat(service.evaluate(new NewStudent(2023, 200L, StudentTrack.ADVANCED), List.of())
+                        .targetCredits())
+                .isEqualTo(130);
+        assertThatThrownBy(() -> service.evaluate(new NewStudent(2023, 200L, StudentTrack.GENERAL), List.of()))
+                .isInstanceOf(GeneralException.class);
     }
 
     private static CourseResult result(PlannedGraduationView view, String id) {

@@ -2,8 +2,10 @@ package com.donggree.curriculum.internal.application;
 
 import com.donggree.curriculum.CourseClassificationView;
 import com.donggree.curriculum.CurriculumLookupService;
+import com.donggree.curriculum.DepartmentView;
 import com.donggree.curriculum.GraduationRuleView;
 import com.donggree.curriculum.RequirementSetView;
+import com.donggree.curriculum.StudentTrack;
 import com.donggree.curriculum.internal.domain.areatype.AreaType;
 import com.donggree.curriculum.internal.domain.areatype.AreaTypeRepository;
 import com.donggree.curriculum.internal.domain.college.College;
@@ -18,6 +20,8 @@ import com.donggree.curriculum.internal.domain.requirementset.RequirementSet;
 import com.donggree.curriculum.internal.domain.requirementset.RequirementSetRepository;
 import com.donggree.curriculum.internal.domain.ruletype.RuleType;
 import com.donggree.curriculum.internal.domain.ruletype.RuleTypeRepository;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +106,16 @@ public class CurriculumLookupServiceImpl implements CurriculumLookupService {
     }
 
     @Override
+    public List<Long> findDepartmentIdsWithSameName(Long departmentId) {
+        return departmentRepository
+                .findById(departmentId)
+                .map(department -> departmentRepository.findAllByDepartmentName(department.getDepartmentName()).stream()
+                        .map(Department::getId)
+                        .toList())
+                .orElse(List.of());
+    }
+
+    @Override
     public Map<Long, String> findCollegeNamesByDepartmentIds(List<Long> departmentIds) {
         if (departmentIds.isEmpty()) {
             return new HashMap<>();
@@ -164,6 +178,41 @@ public class CurriculumLookupServiceImpl implements CurriculumLookupService {
                             rs.getStudentNotice(),
                             rs.getTrack().name());
                 });
+    }
+
+    @Override
+    public List<DepartmentView> findDepartmentsWithRequirementSet(int admissionYear) {
+        Map<Long, List<RequirementSet>> sets = requirementSetRepository
+                .findByActiveTrueAndYearStartLessThanEqualAndYearEndGreaterThanEqual(admissionYear, admissionYear)
+                .stream()
+                .collect(Collectors.groupingBy(RequirementSet::getDepartmentId));
+        List<Department> departments = departmentRepository.findAllById(List.copyOf(sets.keySet()));
+        Map<Long, String> collegeNames =
+                collegeRepository
+                        .findAllById(departments.stream()
+                                .map(Department::getCollegeId)
+                                .distinct()
+                                .toList())
+                        .stream()
+                        .collect(Collectors.toMap(College::getId, College::getCollegeName));
+        return departments.stream()
+                .map(department -> new DepartmentView(
+                        department.getId(),
+                        collegeNames.get(department.getCollegeId()),
+                        department.getDepartmentName(),
+                        studentTracks(sets.get(department.getId()))))
+                .sorted(Comparator.comparing(DepartmentView::collegeName)
+                        .thenComparing(DepartmentView::departmentName)
+                        .thenComparing(DepartmentView::id))
+                .toList();
+    }
+
+    /** 과정을 나누지 않는 세트(ALL)만 있으면 비어 있다. */
+    private static List<StudentTrack> studentTracks(List<RequirementSet> sets) {
+        return Arrays.stream(StudentTrack.values())
+                .filter(track ->
+                        sets.stream().anyMatch(set -> set.getTrack().name().equals(track.name())))
+                .toList();
     }
 
     @Override

@@ -73,7 +73,7 @@ class TranscriptControllerTest extends RestDocsSupport {
     @Override
     protected Object initController() {
         return new TranscriptController(
-                transcriptQueryService,
+                new TranscriptReportAssembler(transcriptQueryService, curriculumLookupService),
                 transcriptCommandService,
                 curriculumLookupService,
                 memberIdentityService,
@@ -109,6 +109,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                 null,
                 null,
                 null,
+                null,
+                null,
                 "원문학과",
                 "원문대학",
                 "재학",
@@ -119,7 +121,7 @@ class TranscriptControllerTest extends RestDocsSupport {
                 4,
                 LocalDateTime.of(2024, 3, 1, 9, 0, 0),
                 LocalDateTime.of(2024, 6, 1, 9, 0, 0));
-        RawCourseRecord rawRecord = new RawCourseRecord(1L, "CSE1101", "프로그래밍기초", 3, null, "전공", "A+", false);
+        RawCourseRecord rawRecord = new RawCourseRecord(1L, "CSE1101", "프로그래밍기초", 3, null, "전공", null, "A+", false);
         TranscriptReportReadModel queryResult =
                 new TranscriptReportReadModel(rawMeta, List.of(new RawSemesterGroup("2023-1", List.of(rawRecord))));
 
@@ -148,6 +150,23 @@ class TranscriptControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.meta.department")
                                         .optional()
                                         .description("전공 학과명 (조회 불가 시 PDF 원문, 원문도 없으면 null)"),
+                                fieldWithPath("result.meta.reportDepartmentId")
+                                        .type(JsonFieldType.NUMBER)
+                                        .optional()
+                                        .description("졸업 요건을 확인하려고 고른 학과 ID (고르지 않았으면 null)"),
+                                fieldWithPath("result.meta.reportCollegeName")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("고른 학과의 단과대학명 (고르지 않았으면 null)"),
+                                fieldWithPath("result.meta.reportDepartment")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("고른 학과명 (고르지 않았으면 null)"),
+                                fieldWithPath("result.meta.reportTrack")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description(
+                                                "고른 학과의 과정 (ADVANCED: 심화과정, GENERAL: 일반과정, 고르지 않았거나 과정을 나누지 않으면 null)"),
                                 fieldWithPath("result.meta.subMajor1")
                                         .type(JsonFieldType.NULL)
                                         .optional()
@@ -170,7 +189,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.meta.majorGpa")
                                         .type(JsonFieldType.NUMBER)
                                         .optional()
-                                        .description("현재 전공·전필 과목의 학점 가중평점 (F 포함, P·NP 제외, 계산 가능한 학점이 없으면 null)"),
+                                        .description(
+                                                "원래 학과의 전공 과목 학점 가중평점 (F 포함, P와 NP 제외, 졸업 요건 기준 학과를 바꿔도 유지, 계산 가능한 학점이 없으면 null)"),
                                 fieldWithPath("result.meta.dualMajor1Gpa")
                                         .type(JsonFieldType.NUMBER)
                                         .optional()
@@ -188,6 +208,10 @@ class TranscriptControllerTest extends RestDocsSupport {
                                         .description("학점"),
                                 fieldWithPath("result.courses[].records[].courseType")
                                         .description("이수 구분 — PDF 원시 문자열 (예: 전공, 복수1, 복수2, 공교, 일교, 학기)"),
+                                fieldWithPath("result.courses[].records[].originalCourseType")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("학과를 바꾼 뒤 달라진 이수구분의 원래 값 (달라지지 않았으면 null)"),
                                 fieldWithPath("result.courses[].records[].areaName")
                                         .type(JsonFieldType.NULL)
                                         .optional()
@@ -204,6 +228,8 @@ class TranscriptControllerTest extends RestDocsSupport {
         RawMeta rawMeta = new RawMeta(
                 2023,
                 10L,
+                null,
+                null,
                 null,
                 null,
                 20L,
@@ -429,6 +455,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                 null,
                 null,
                 null,
+                null,
+                null,
                 department,
                 "원문대학",
                 "재학",
@@ -439,7 +467,7 @@ class TranscriptControllerTest extends RestDocsSupport {
                 1,
                 null,
                 null);
-        RawCourseRecord course = new RawCourseRecord(1L, "CSE1", "과목", 3, "기초", "전공", "A+", false);
+        RawCourseRecord course = new RawCourseRecord(1L, "CSE1", "과목", 3, "기초", "전공", null, "A+", false);
         given(transcriptQueryService.getTranscriptRawReport(7L))
                 .willReturn(
                         new TranscriptReportReadModel(meta, List.of(new RawSemesterGroup("2023-1", List.of(course)))));
@@ -500,8 +528,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                 List.of(new RawSemesterGroup(
                         "2024-1",
                         List.of(
-                                new RawCourseRecord(10L, "CSE2101", "자료구조", 3, "전공필수", "전공", "A+", false),
-                                new RawCourseRecord(11L, "CSE2102", "알고리즘", 3, "전공필수", "전공", "B+", false)))));
+                                new RawCourseRecord(10L, "CSE2101", "자료구조", 3, "전공필수", "전공", null, "A+", false),
+                                new RawCourseRecord(11L, "CSE2102", "알고리즘", 3, "전공필수", "전공", null, "B+", false)))));
         given(transcriptCommandService.replaceCourseRecords(any(), any())).willReturn(result);
 
         mockMvc.perform(patch("/api/users/me/reports")
@@ -543,6 +571,10 @@ class TranscriptControllerTest extends RestDocsSupport {
                                         .description("학점"),
                                 fieldWithPath("result.courses[].records[].courseType")
                                         .description("이수 구분 — PDF 원시 문자열"),
+                                fieldWithPath("result.courses[].records[].originalCourseType")
+                                        .type(JsonFieldType.STRING)
+                                        .optional()
+                                        .description("학과를 바꾼 뒤 달라진 이수구분의 원래 값 (달라지지 않았으면 null)"),
                                 fieldWithPath("result.courses[].records[].areaName")
                                         .optional()
                                         .description("이수 영역명 (없으면 null)"),
@@ -564,7 +596,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                 0,
                 new BigDecimal("0.00"),
                 List.of(new RawSemesterGroup(
-                        "2024-1", List.of(new RawCourseRecord(10L, "GEN0000", "영점학점과목", 0, null, "전공", "P", false)))));
+                        "2024-1",
+                        List.of(new RawCourseRecord(10L, "GEN0000", "영점학점과목", 0, null, "전공", null, "P", false)))));
         given(transcriptCommandService.replaceCourseRecords(any(), any())).willReturn(result);
 
         mockMvc.perform(patch("/api/users/me/reports")

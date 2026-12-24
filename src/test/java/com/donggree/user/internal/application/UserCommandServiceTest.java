@@ -51,9 +51,9 @@ class UserCommandServiceTest {
         Long memberId = 1L;
         Member member = Member.registerKakaoMember("kakao-123", "alice@example.com");
         given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
-        given(memberRepository.existsByStudentId("2023123456")).willReturn(false);
 
-        userCommandService.completeOnboarding(memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연"));
+        userCommandService.completeOnboarding(
+                memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연", null));
 
         assertThat(member.getStudentId()).isEqualTo("2023123456");
         assertThat(member.getName()).isEqualTo("하승연");
@@ -67,7 +67,7 @@ class UserCommandServiceTest {
         given(memberRepository.findById(memberId)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> userCommandService.completeOnboarding(
-                        memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연")))
+                        memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(
                         ex -> assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.MEMBER_NOT_FOUND));
@@ -81,24 +81,10 @@ class UserCommandServiceTest {
         given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.completeOnboarding(
-                        memberId, new OnboardingCommand(MemberType.STUDENT, "2023999999", "홍길동")))
+                        memberId, new OnboardingCommand(MemberType.STUDENT, "2023999999", "홍길동", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(
                         ex -> assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.ALREADY_ONBOARDED));
-    }
-
-    @Test
-    void 이미_사용_중인_학번이면_DUPLICATE_STUDENT_ID_예외가_발생한다() {
-        Long memberId = 1L;
-        Member member = Member.registerKakaoMember("kakao-123", "alice@example.com");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
-        given(memberRepository.existsByStudentId("2023123456")).willReturn(true);
-
-        assertThatThrownBy(() -> userCommandService.completeOnboarding(
-                        memberId, new OnboardingCommand(MemberType.STUDENT, "2023123456", "하승연")))
-                .isInstanceOf(GeneralException.class)
-                .satisfies(ex ->
-                        assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.DUPLICATE_STUDENT_ID));
     }
 
     // --- updateUserInfo 테스트 ---
@@ -107,10 +93,10 @@ class UserCommandServiceTest {
     void 닉네임을_변경하면_수정된_프로필이_반환된다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
-                memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이"));
+                memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null));
 
         assertThat(response.nickname()).isEqualTo("동동이");
         assertThat(response.studentId()).isEqualTo("2023123456");
@@ -121,10 +107,10 @@ class UserCommandServiceTest {
     @Test
     void 수정_시_존재하지_않는_회원이면_MEMBER_NOT_FOUND_예외가_발생한다() {
         Long memberId = 999L;
-        given(memberRepository.findById(memberId)).willReturn(Optional.empty());
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이")))
+                        memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(
                         ex -> assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.MEMBER_NOT_FOUND));
@@ -134,10 +120,10 @@ class UserCommandServiceTest {
     void 온보딩_미완료_상태에서_수정하면_NOT_ONBOARDED_예외가_발생한다() {
         Long memberId = 1L;
         Member member = Member.registerKakaoMember("kakao-123", "alice@example.com");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이")))
+                        memberId, new UpdateUserInfoCommand(null, "2023123456", "하승연", "동동이", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex -> assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.NOT_ONBOARDED));
     }
@@ -147,10 +133,10 @@ class UserCommandServiceTest {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
         member.verifyIdentity();
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(null, "2023999999", "하승연", "동동이")))
+                        memberId, new UpdateUserInfoCommand(null, "2023999999", "하승연", "동동이", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex -> assertThat(((GeneralException) ex).getCode())
                         .isEqualTo(UserErrorCode.IDENTITY_ALREADY_VERIFIED));
@@ -161,28 +147,13 @@ class UserCommandServiceTest {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
         member.verifyIdentity();
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(null, "2023123456", "홍길동", "동동이")))
+                        memberId, new UpdateUserInfoCommand(null, "2023123456", "홍길동", "동동이", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex -> assertThat(((GeneralException) ex).getCode())
                         .isEqualTo(UserErrorCode.IDENTITY_ALREADY_VERIFIED));
-    }
-
-    @Test
-    void 수정_시_다른_회원과_학번이_중복되면_DUPLICATE_STUDENT_ID_예외가_발생한다() {
-        Long memberId = 1L;
-        Member member = createOnboardedMember(memberId, "2023123456", "하승연");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
-        given(memberRepository.existsByStudentIdAndIdNot("2023999999", memberId))
-                .willReturn(true);
-
-        assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(null, "2023999999", "하승연", "동동이")))
-                .isInstanceOf(GeneralException.class)
-                .satisfies(ex ->
-                        assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.DUPLICATE_STUDENT_ID));
     }
 
     // --- deleteUser 테스트 ---
@@ -223,11 +194,13 @@ class UserCommandServiceTest {
         ReflectionTestUtils.setField(member, "id", memberId);
         given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
 
-        userCommandService.completeOnboarding(memberId, new OnboardingCommand(MemberType.STAFF, "2023123456", "김교수"));
+        userCommandService.completeOnboarding(
+                memberId, new OnboardingCommand(MemberType.STAFF, "2023123456", "김교수", " 컴퓨터·AI학부 "));
 
         assertThat(member.getRole()).isEqualTo(Role.STAFF);
         assertThat(member.getStudentId()).isNull();
         assertThat(member.isStaffApprovalPending()).isTrue();
+        assertThat(member.getStaffDepartment()).isEqualTo("컴퓨터·AI학부");
         assertThat(member.hasCompletedOnboarding()).isTrue();
         verify(eventPublisher).publishEvent(new StaffApprovalRequestedEvent(memberId));
     }
@@ -238,10 +211,12 @@ class UserCommandServiceTest {
         Member member = Member.registerKakaoMember("kakao-123", "alice@example.com");
         given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
 
-        userCommandService.completeOnboarding(memberId, new OnboardingCommand(MemberType.EXTERNAL, null, "방문자"));
+        userCommandService.completeOnboarding(
+                memberId, new OnboardingCommand(MemberType.EXTERNAL, null, "방문자", "컴퓨터·AI학부"));
 
         assertThat(member.getRole()).isEqualTo(Role.EXTERNAL);
         assertThat(member.getStudentId()).isNull();
+        assertThat(member.getStaffDepartment()).isNull();
         assertThat(member.hasCompletedOnboarding()).isTrue();
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
@@ -253,7 +228,7 @@ class UserCommandServiceTest {
         given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.completeOnboarding(
-                        memberId, new OnboardingCommand(MemberType.STUDENT, " ", "하승연")))
+                        memberId, new OnboardingCommand(MemberType.STUDENT, " ", "하승연", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex ->
                         assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.STUDENT_ID_REQUIRED));
@@ -268,7 +243,7 @@ class UserCommandServiceTest {
         given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.completeOnboarding(
-                        memberId, new OnboardingCommand(MemberType.EXTERNAL, null, "관리자")))
+                        memberId, new OnboardingCommand(MemberType.EXTERNAL, null, "관리자", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex -> assertThat(((GeneralException) ex).getCode())
                         .isEqualTo(UserErrorCode.MEMBER_TYPE_CHANGE_NOT_ALLOWED));
@@ -278,10 +253,10 @@ class UserCommandServiceTest {
     void 외부인은_학번을_입력해_학생으로_바꿀_수_있다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.EXTERNAL, null, "방문자");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
-                memberId, new UpdateUserInfoCommand(MemberType.STUDENT, "2023123456", "방문자", "방문자"));
+                memberId, new UpdateUserInfoCommand(MemberType.STUDENT, "2023123456", "방문자", "방문자", null));
 
         assertThat(response.memberType()).isEqualTo(Role.STUDENT);
         assertThat(response.studentId()).isEqualTo("2023123456");
@@ -292,10 +267,10 @@ class UserCommandServiceTest {
     void 외부인이_학번_없이_학생으로_바꾸면_STUDENT_ID_REQUIRED_예외가_발생한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.EXTERNAL, null, "방문자");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(MemberType.STUDENT, null, "방문자", "방문자")))
+                        memberId, new UpdateUserInfoCommand(MemberType.STUDENT, null, "방문자", "방문자", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex ->
                         assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.STUDENT_ID_REQUIRED));
@@ -306,12 +281,13 @@ class UserCommandServiceTest {
     void 외부인이_교직원으로_바꾸면_승인_대기가_되고_승인_요청_이벤트를_발행한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.EXTERNAL, null, "방문자");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
-                memberId, new UpdateUserInfoCommand(MemberType.STAFF, "2023123456", "방문자", "교직원"));
+                memberId, new UpdateUserInfoCommand(MemberType.STAFF, "2023123456", "방문자", "교직원", "법학과"));
 
         assertThat(response.memberType()).isEqualTo(Role.STAFF);
+        assertThat(member.getStaffDepartment()).isEqualTo("법학과");
         assertThat(response.staffApproved()).isFalse();
         assertThat(response.studentId()).isNull();
         verify(eventPublisher).publishEvent(new StaffApprovalRequestedEvent(memberId));
@@ -321,10 +297,10 @@ class UserCommandServiceTest {
     void 학생은_다른_유형으로_바꿀_수_없다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(MemberType.EXTERNAL, null, "하승연", "동동이")))
+                        memberId, new UpdateUserInfoCommand(MemberType.EXTERNAL, null, "하승연", "동동이", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex -> assertThat(((GeneralException) ex).getCode())
                         .isEqualTo(UserErrorCode.MEMBER_TYPE_CHANGE_NOT_ALLOWED));
@@ -334,10 +310,10 @@ class UserCommandServiceTest {
     void 승인_대기_교직원도_학생으로_바꿀_수_없다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.STAFF, null, "김교수");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(MemberType.STUDENT, "2023123456", "김교수", "교수")))
+                        memberId, new UpdateUserInfoCommand(MemberType.STUDENT, "2023123456", "김교수", "교수", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex -> assertThat(((GeneralException) ex).getCode())
                         .isEqualTo(UserErrorCode.MEMBER_TYPE_CHANGE_NOT_ALLOWED));
@@ -347,13 +323,14 @@ class UserCommandServiceTest {
     void 교직원은_학번_없이_프로필을_수정하고_보낸_학번은_무시한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, MemberType.STAFF, null, "김교수");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         UserInfoReadModel response = userCommandService.updateUserInfo(
-                memberId, new UpdateUserInfoCommand(null, "2023123456", "김교수", "교수님"));
+                memberId, new UpdateUserInfoCommand(null, "2023123456", "김교수", "교수님", "다른학과"));
 
         assertThat(response.studentId()).isNull();
         assertThat(response.nickname()).isEqualTo("교수님");
+        assertThat(member.getStaffDepartment()).isNull();
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
@@ -361,10 +338,10 @@ class UserCommandServiceTest {
     void 학생이_학번을_비우면_STUDENT_ID_REQUIRED_예외가_발생한다() {
         Long memberId = 1L;
         Member member = createOnboardedMember(memberId, "2023123456", "하승연");
-        given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(memberId)).willReturn(Optional.of(member));
 
         assertThatThrownBy(() -> userCommandService.updateUserInfo(
-                        memberId, new UpdateUserInfoCommand(null, null, "하승연", "동동이")))
+                        memberId, new UpdateUserInfoCommand(null, null, "하승연", "동동이", null)))
                 .isInstanceOf(GeneralException.class)
                 .satisfies(ex ->
                         assertThat(((GeneralException) ex).getCode()).isEqualTo(UserErrorCode.STUDENT_ID_REQUIRED));

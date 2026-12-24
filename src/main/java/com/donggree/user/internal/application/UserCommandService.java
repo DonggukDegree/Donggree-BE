@@ -32,10 +32,10 @@ public class UserCommandService {
 
     /**
      * 온보딩을 완료하고 회원 유형·학번·이름을 설정한다.
-     * 학생은 학번이 필수이고, 교직원·외부인은 학번을 저장하지 않는다. 교직원은 승인 대기로 시작하며 커밋 뒤 운영 알림을 보낸다.
+     * 학생은 학번이 필수이고, 교직원·외부인은 학번을 저장하지 않는다. 학번 중복은 PDF 본인 인증 때 확인한다. 교직원은 담당 학과를 함께 저장하고 승인 대기로 시작하며 커밋 뒤 운영 알림을 보낸다.
      *
      * @param memberId 로그인한 회원 ID
-     * @throws GeneralException 회원 미존재, 이미 온보딩 완료, 학생 학번 누락, 관리자의 학생 외 유형 선택, 학번 중복 시
+     * @throws GeneralException 회원 미존재, 이미 온보딩 완료, 학생 학번 누락, 관리자의 학생 외 유형 선택 시
      */
     @Transactional
     public void completeOnboarding(Long memberId, OnboardingCommand command) {
@@ -53,13 +53,13 @@ public class UserCommandService {
         String studentId = null;
         if (command.memberType() == MemberType.STUDENT) {
             studentId = requireStudentId(command.studentId());
-            if (memberRepository.existsByStudentId(studentId)) {
-                throw new GeneralException(UserErrorCode.DUPLICATE_STUDENT_ID);
-            }
         }
 
         member.completeOnboarding(
                 command.memberType(), studentId, command.name().trim(), LocalDateTime.now());
+        if (command.memberType() == MemberType.STAFF) {
+            member.assignStaffDepartment(command.staffDepartment());
+        }
         publishIfStaffPending(member);
     }
 
@@ -69,15 +69,16 @@ public class UserCommandService {
      *
      * @param memberId 로그인한 회원 ID
      * @return 수정된 프로필 정보
-     * @throws GeneralException 회원 미존재, 온보딩 미완료, 유형 변경 불가, 학생 학번 누락, 본인 인증 후 변경 불가, 학번 중복 시
+     * @throws GeneralException 회원 미존재, 온보딩 미완료, 유형 변경 불가, 학생 학번 누락, 본인 인증 후 변경 불가 시
      */
     @Transactional
     public UserInfoReadModel updateUserInfo(Long memberId, UpdateUserInfoCommand command) {
         String trimmedName = command.name().trim();
         String trimmedNickname = command.nickname().trim();
 
+        // 본인 인증과 동시에 들어와도 인증 여부를 확인한 뒤에만 학번과 이름을 바꾸도록 회원 행을 잠근다.
         Member member = memberRepository
-                .findById(memberId)
+                .findByIdForUpdate(memberId)
                 .orElseThrow(() -> new GeneralException(UserErrorCode.MEMBER_NOT_FOUND));
 
         if (!member.hasCompletedOnboarding()) {
@@ -98,14 +99,13 @@ public class UserCommandService {
                     && (!studentId.equals(member.getStudentId()) || !trimmedName.equals(member.getName()))) {
                 throw new GeneralException(UserErrorCode.IDENTITY_ALREADY_VERIFIED);
             }
-            if (!studentId.equals(member.getStudentId())
-                    && memberRepository.existsByStudentIdAndIdNot(studentId, memberId)) {
-                throw new GeneralException(UserErrorCode.DUPLICATE_STUDENT_ID);
-            }
         }
 
         member.updateProfile(command.memberType(), studentId, trimmedName, trimmedNickname);
         if (typeChanged) {
+            if (command.memberType() == MemberType.STAFF) {
+                member.assignStaffDepartment(command.staffDepartment());
+            }
             publishIfStaffPending(member);
         }
 

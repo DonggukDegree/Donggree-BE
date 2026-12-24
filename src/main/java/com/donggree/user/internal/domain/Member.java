@@ -31,7 +31,8 @@ public class Member extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "student_id", unique = true, length = 10)
+    /** 직접 입력한 학번. PDF 본인 인증을 마친 회원끼리만 겹칠 수 없다(부분 유니크 인덱스). */
+    @Column(name = "student_id", length = 10)
     private String studentId;
 
     @Column(length = 5)
@@ -81,6 +82,12 @@ public class Member extends BaseEntity {
     /** 교직원 승인 시각. 승인 전(null)인 교직원은 외부인과 같은 권한이다. */
     @Column(name = "staff_approved_at")
     private LocalDateTime staffApprovedAt;
+
+    /** 교직원이 직접 적은 담당 학과. 관리자가 승인할 때 식별하는 용도이며 권한이나 졸업 판정에는 쓰지 않는다. */
+    @Column(name = "staff_department", length = STAFF_DEPARTMENT_MAX_LENGTH)
+    private String staffDepartment;
+
+    public static final int STAFF_DEPARTMENT_MAX_LENGTH = 100;
 
     /** 탈퇴 1년이 지나 파기한 카카오 회원번호 자리에 넣는 값의 접두사. 뒤에 회원 ID를 붙여 unique를 지킨다. */
     public static final String WITHDRAWN_OAUTH_ID_PREFIX = "withdrawn:";
@@ -178,6 +185,21 @@ public class Member extends BaseEntity {
         this.nickname = validatedNickname;
     }
 
+    /**
+     * 교직원의 담당 학과를 저장한다. 비어 있으면 값이 없는 것으로 저장한다.
+     *
+     * @throws IllegalStateException    교직원이 아닌 경우
+     * @throws IllegalArgumentException 앞뒤 공백을 뺀 길이가 100자를 넘는 경우
+     */
+    public void assignStaffDepartment(String department) {
+        if (role != Role.STAFF) {
+            throw new IllegalStateException("교직원만 담당 학과를 저장할 수 있습니다.");
+        }
+        this.staffDepartment = department == null || department.isBlank()
+                ? null
+                : requireText(department, "staffDepartment", STAFF_DEPARTMENT_MAX_LENGTH);
+    }
+
     /** 승인 대기 중인 교직원을 승인한다. 교직원이 아니거나 이미 승인했으면 {@link IllegalStateException}. */
     public void approveStaff(LocalDateTime approvedAt) {
         if (!isStaffApprovalPending()) {
@@ -232,9 +254,8 @@ public class Member extends BaseEntity {
     /**
      * 회원 탈퇴를 처리한다.
      * deletedAt을 현재 시각으로 기록하고, 이름·닉네임·이메일·프로필·학번·학교 이메일·본인 인증을 즉시 비운다.
-     * studentId를 null로 초기화하여 unique 제약 충돌도 방지한다.
      * 카카오 회원번호와 정지 종료 시각은 재가입을 통한 정지 회피를 막기 위해 남긴다(1년 뒤 회원번호 파기).
-     * 회원 유형·온보딩·교직원 승인도 초기화한다. 관리자 지정(SUPER_ADMIN)은 회원 유형이 아니므로 유지한다.
+     * 회원 유형·온보딩·교직원 승인·담당 학과도 초기화한다. 관리자 지정(SUPER_ADMIN)은 회원 유형이 아니므로 유지한다.
      * 이미 탈퇴한 회원이면 {@link IllegalStateException}을 던진다.
      */
     public void withdraw() {
@@ -282,6 +303,7 @@ public class Member extends BaseEntity {
         }
         this.onboardedAt = null;
         this.staffApprovedAt = null;
+        this.staffDepartment = null;
     }
 
     /** 지금 정지 중인지. 종료 시각이 지나면 별도 처리 없이 다시 이용할 수 있다. */

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
  * @param staffApproved  관리자 승인을 받은 교직원인지
  * @param suspendedUntil 정지 중이면 종료 시각, 아니면 null
  * @param schoolEmailVerified 학교 이메일 인증을 마쳤는지
+ * @param staffDepartment 교직원이 직접 적은 담당 학과. 교직원이 아니거나 적지 않았으면 null
  */
 public record MemberAdminProfile(
         Long memberId,
@@ -19,4 +20,5 @@ public record MemberAdminProfile(
         boolean staffApproved,
         LocalDateTime joinedAt,
         LocalDateTime suspendedUntil,
-        boolean schoolEmailVerified) {}
+        boolean schoolEmailVerified,
+        String staffDepartment) {}

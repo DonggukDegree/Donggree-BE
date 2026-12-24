@@ -14,6 +14,9 @@ public interface ClubFavoriteRepository extends JpaRepository<ClubFavorite, Club
             + "order by f.createdAt desc, f.key.clubId desc")
     List<Long> findClubIds(@Param("memberId") Long memberId);
 
+    @Query("select f.key.memberId from ClubFavorite f where f.key.clubId = :clubId")
+    List<Long> findMemberIds(@Param("clubId") Long clubId);
+
     /** 동아리를 찜한 회원 수. 탈퇴 회원의 찜은 탈퇴 때 지워져 세지 않는다. */
     @Query("select count(f) from ClubFavorite f where f.key.clubId = :clubId")
     long countByClubId(@Param("clubId") Long clubId);

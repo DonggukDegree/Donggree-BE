@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param features 서비스 이름별 켜짐 여부. 없는 이름은 꺼진 것으로 본다
  */
+@org.springframework.modulith.NamedInterface("api")
 @ConfigurationProperties(prefix = "app")
 public record FeatureFlags(Map<String, Boolean> features) {
 
