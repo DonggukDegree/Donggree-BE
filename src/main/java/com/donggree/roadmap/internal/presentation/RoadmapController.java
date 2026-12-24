@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 수강 로드맵 API. 본인 로드맵만 다루며, 학업 리포트와 같이 동국대 학생만 쓴다(그 외 403 USER403_2).
- * 출시 전에는 기능 플래그(app.features.roadmap)를 켠 곳에서만 열린다.
+ * 문제가 생기면 기능 플래그(app.features.roadmap)로 끌 수 있다.
  */
 @RestController
 @ConditionalOnProperty(prefix = "app.features", name = "roadmap", havingValue = "true")

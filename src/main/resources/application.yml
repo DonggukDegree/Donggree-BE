@@ -92,7 +92,7 @@ app:
   # docker-compose.yml environment에도 넘긴다. 로컬·QA에서만 FEATURE_이름=true로 켜고, 출시 PR에서 기본값을 true로 바꾼다.
   features:
     # 수강 로드맵 API(/api/roadmap)
-    roadmap: ${FEATURE_ROADMAP:false}
+    roadmap: ${FEATURE_ROADMAP:true}
     # 회원 알림과 웹 푸시(/api/notifications)
     notification: ${FEATURE_NOTIFICATION:false}
     # 등굣길 에스컬레이터 상태와 제보(/api/commute)
