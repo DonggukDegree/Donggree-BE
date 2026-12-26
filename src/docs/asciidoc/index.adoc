@@ -712,3 +712,19 @@ operation::escalator-report[]
 서버가 주기적으로 받아 둔 값을 읽으므로 바깥 서비스가 멈춰도 응답은 느려지지 않는다. 받지 못한 정보는 `weather`와 `fineDust`가 null, `readingRooms`와 `events`는 빈 목록이다. 식당의 `meals`는 쉬는 날이면 빈 목록, 식단을 알 수 없으면 null이고, 남산학사는 식단표가 그림이라 항상 null이다.
 
 operation::campus-today[]
+
+== 2027 만다라트
+
+로그인한 회원 본인의 만다라트 한 장만 다룬다. 기능 플래그 `app.features.mandalart` 로 공개를 제어한다.
+
+=== 본인 조회
+저장한 내역이 없으면 result는 null이다.
+
+operation::mandalart-get[]
+
+=== 본인 저장
+첫 저장 시 version은 생략하고, 수정 시 직전에 받은 version을 보낸다. 다른 화면에서 먼저 저장한 경우 409를 반환한다.
+goals는 8개 묶음으로 구성한다. 각 묶음의 첫 칸은 핵심 목표(최대 10자), 다음 8칸은 실천 목표(최대 16자)다.
+done은 실천 목표의 순서대로 기록한 64개 달성 여부다. 빈 목표에는 체크할 수 없다.
+
+operation::mandalart-save[]

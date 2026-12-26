@@ -91,6 +91,7 @@ app:
   # 기능 플래그(global.config.FeatureFlags). 미출시 서비스는 `이름: ${FEATURE_이름:false}`로 추가하고
   # docker-compose.yml environment에도 넘긴다. 로컬·QA에서만 FEATURE_이름=true로 켜고, 출시 PR에서 기본값을 true로 바꾼다.
   features:
+    mandalart: ${FEATURE_MANDALART:true}
     # 수강 로드맵 API(/api/roadmap)
     roadmap: ${FEATURE_ROADMAP:false}
     # 회원 알림과 웹 푸시(/api/notifications)
