@@ -33,6 +33,11 @@ import org.springframework.http.HttpStatus;
 @AutoConfigureObservability
 @ExtendWith(OutputCaptureExtension.class)
 class DonggreeApplicationTests {
+    @Test
+    void 미출시_만다라트는_기본_설정에서_노출하지_않는다() {
+        assertThat(context.getBeansOfType(com.donggree.mandalart.internal.presentation.MandalartController.class))
+                .isEmpty();
+    }
 
     @Autowired
     private ServletWebServerApplicationContext context;
