@@ -1039,4 +1039,10 @@ class SecurityConfigTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/games/mystery/guest/today")).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void 만다라트_조회와_저장은_인증이_필요하다() throws Exception {
+        mockMvc.perform(get("/api/mandalart/2027")).andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/mandalart/2027")).andExpect(status().isUnauthorized());
+    }
 }
