@@ -29,12 +29,12 @@ import org.springframework.http.HttpStatus;
 // 실제 컨테이너의 필터 초기화와 Modulith 관측을 함께 검증한다.
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.jpa.show-sql=false", "management.tracing.enabled=true"})
+        properties = {"spring.jpa.show-sql=false", "management.tracing.enabled=true", "app.features.mandalart=false"})
 @AutoConfigureObservability
 @ExtendWith(OutputCaptureExtension.class)
 class DonggreeApplicationTests {
     @Test
-    void 미출시_만다라트는_기본_설정에서_노출하지_않는다() {
+    void 만다라트를_끄면_컨트롤러가_등록되지_않는다() {
         assertThat(context.getBeansOfType(com.donggree.mandalart.internal.presentation.MandalartController.class))
                 .isEmpty();
     }
