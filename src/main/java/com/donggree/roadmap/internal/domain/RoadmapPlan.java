@@ -18,7 +18,7 @@ public record RoadmapPlan(List<Semester> semesters, List<Course> courses, List<S
     public static final int MAX_COURSES = 150;
     public static final int MAX_CHECKED_KEYS = 100;
     public static final int REGULAR_MAX_CREDITS = 24;
-    public static final int SEASONAL_MAX_CREDITS = 6;
+    public static final int SEASONAL_MAX_CREDITS = 8;
 
     public RoadmapPlan {
         semesters = List.copyOf(semesters);
