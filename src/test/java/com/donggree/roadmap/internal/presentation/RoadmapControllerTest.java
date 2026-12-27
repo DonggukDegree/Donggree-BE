@@ -273,7 +273,7 @@ class RoadmapControllerTest extends RestDocsSupport {
                 fieldWithPath(prefix + "semesters[].goal")
                         .type(JsonFieldType.NUMBER)
                         .optional()
-                        .description("직접 정한 목표 학점(정규 0~24, 계절 0~6). 자동으로 나누면 null"),
+                        .description("직접 정한 목표 학점(정규 0~24, 계절 0~8). 자동으로 나누면 null"),
                 fieldWithPath(prefix + "semesters[].goalOrder")
                         .type(JsonFieldType.NUMBER)
                         .optional()

@@ -16,7 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RoadmapPlanTest {
 
     @ParameterizedTest
-    @CsvSource({"2027-1,24", "2027-2,24", "2027-하,6", "2027-동,6"})
+    @CsvSource({"2027-1,24", "2027-2,24", "2027-하,8", "2027-동,8"})
     void 학기별_목표_학점은_상한까지만_정한다(String id, int max) {
         assertThatCode(() -> new Semester(id, max, 1, false)).doesNotThrowAnyException();
         assertInvalid(() -> new Semester(id, max + 1, 1, false));
@@ -40,11 +40,16 @@ class RoadmapPlanTest {
     }
 
     @Test
-    void 학기에_담는_학점의_상한을_지킨다() {
-        assertThatCode(() -> plan("2027-1", 8)).doesNotThrowAnyException();
-        assertInvalid(() -> plan("2027-1", 9));
-        assertThatCode(() -> plan("2027-하", 2)).doesNotThrowAnyException();
-        assertInvalid(() -> plan("2027-하", 3));
+    void 정규학기에_합계_24학점까지_담는다() {
+        assertThatCode(() -> plan("2027-1", 4, 4, 4, 4, 4, 4)).doesNotThrowAnyException();
+        assertInvalid(() -> plan("2027-1", 4, 4, 4, 4, 4, 4, 1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2027-하", "2027-동"})
+    void 계절학기에_합계_8학점까지_담는다(String id) {
+        assertThatCode(() -> plan(id, 3, 3, 2)).doesNotThrowAnyException();
+        assertInvalid(() -> plan(id, 3, 3, 3));
     }
 
     @Test
@@ -56,11 +61,11 @@ class RoadmapPlanTest {
         assertInvalid(() -> new RoadmapPlan(List.of(), List.of(course), List.of()));
     }
 
-    private static RoadmapPlan plan(String semester, int count) {
+    private static RoadmapPlan plan(String semester, int... credits) {
         return new RoadmapPlan(
                 List.of(new Semester(semester, null, null, false)),
-                IntStream.range(0, count)
-                        .mapToObj(i -> course("c" + i, semester, 3, "과목"))
+                IntStream.range(0, credits.length)
+                        .mapToObj(i -> course("c" + i, semester, credits[i], "과목"))
                         .toList(),
                 List.of());
     }
