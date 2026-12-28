@@ -29,6 +29,7 @@ public class UserCommandService {
     private final ApplicationEventPublisher eventPublisher;
     private final SchoolEmailVerificationStore schoolEmailVerifications;
     private final SchoolEmailMailQueue mailQueue;
+    private final com.donggree.user.internal.domain.SocialAccountRepository accounts;
 
     /**
      * 온보딩을 완료하고 회원 유형·학번·이름을 설정한다.
@@ -127,6 +128,12 @@ public class UserCommandService {
 
         schoolEmailVerifications.deleteById(memberId);
         mailQueue.cancel(memberId);
+        if (accounts.retainForRestriction(
+                        memberId, LocalDateTime.now().plusYears(MemberRetentionService.OAUTH_ID_RETENTION_YEARS))
+                > 0) {
+            accounts.deleteAllByMemberId(memberId);
+            member.forgetKakao();
+        }
         member.withdraw();
 
         eventPublisher.publishEvent(new MemberWithdrawnEvent(memberId));

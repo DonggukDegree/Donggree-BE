@@ -26,13 +26,13 @@ class DatabaseMigrationTest extends MigrationDatabase {
     @Test
     void 빈_DB에는_데이터_없이_최신_스키마를_적용하고_재시작_시_재실행하지_않는다() throws Exception {
         var flyway = flyway();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(34);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(35);
         for (String table : TABLES)
             assertThat(scalar("SELECT count(*) FROM public." + table)).isEqualTo("0");
         assertThat(
                         scalar(
                                 "SELECT version FROM public.flyway_schema_history WHERE success AND type='SQL' ORDER BY installed_rank DESC LIMIT 1"))
-                .isEqualTo("32");
+                .isEqualTo("33");
         assertThat(scalar("SELECT to_regclass('public.school_email_verification')"))
                 .isNull();
         execute("INSERT INTO public.college (college_name) VALUES ('migration-test')");
@@ -43,6 +43,32 @@ class DatabaseMigrationTest extends MigrationDatabase {
     }
 
     @Test
+    void V33은_활성_카카오만_연결하고_탈퇴_후_일년_이내의_정지만_따로_보존한다() throws Exception {
+        Flyway.configure()
+                .configuration(flyway().getConfiguration())
+                .target("32")
+                .load()
+                .migrate();
+        execute(
+                """
+            INSERT INTO public.member(created_at,updated_at,identity_verified,oauth_id,role,deleted_at,suspended_until)
+            VALUES (now(),now(),false,'100','STUDENT',null,null),
+            (now(),now(),false,'101','STUDENT',now()-interval '1 day',now()+interval '1 day'),
+            (now(),now(),false,'102','STUDENT',now()-interval '2 years',null),
+            (now(),now(),false,'test_1','STUDENT',null,null);
+            """);
+        flyway().migrate();
+        assertThat(scalar("SELECT string_agg(provider || subject, ',') FROM public.social_account"))
+                .isEqualTo("KAKAO100");
+        assertThat(scalar("SELECT count(*) FROM public.withdrawn_social_account"))
+                .isEqualTo("1");
+        assertThat(
+                        scalar(
+                                "SELECT subject FROM public.withdrawn_social_account WHERE suspended_until > now() AND expires_at > now()"))
+                .isEqualTo("101");
+    }
+
+    @Test
     void V30에서_프로필_열과_만다라트_테이블을_순서대로_추가한다() throws Exception {
         Flyway.configure()
                 .configuration(flyway().getConfiguration())
@@ -50,11 +76,11 @@ class DatabaseMigrationTest extends MigrationDatabase {
                 .load()
                 .migrate();
         var latest = flyway();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(
                         scalar(
-                                "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM public.flyway_schema_history WHERE success AND version IN ('31','32')"))
-                .isEqualTo("31,32");
+                                "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM public.flyway_schema_history WHERE success AND version IN ('31','32','33')"))
+                .isEqualTo("31,32,33");
         assertThat(
                         scalar(
                                 "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='member' AND column_name='profile_character'"))
@@ -82,7 +108,7 @@ class DatabaseMigrationTest extends MigrationDatabase {
         var before = dataSnapshot();
         var flyway = flyway();
         flyway.baseline();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(33);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(34);
         assertThat(dataSnapshot()).isEqualTo(before);
         assertThat(scalar("SELECT count(*) FROM public.member WHERE profile_character IS NOT NULL"))
                 .isEqualTo("0");
@@ -126,6 +152,6 @@ class DatabaseMigrationTest extends MigrationDatabase {
                 .isInstanceOf(FlywayException.class)
                 .hasMessageContaining("checksum");
         assertThat(scalar("SELECT count(*) FROM public.flyway_schema_history WHERE success"))
-                .isEqualTo("34");
+                .isEqualTo("35");
     }
 }

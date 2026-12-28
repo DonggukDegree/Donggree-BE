@@ -24,19 +24,25 @@ public class OAuthFailureHandler implements AuthenticationFailureHandler {
     @Value("${app.frontend-redirect-url}")
     private String frontendRedirectUrl;
 
+    static String methodSuffix(HttpServletRequest request) {
+        if (request.getRequestURI().endsWith("/google")) return "&method=google";
+        if (request.getRequestURI().endsWith("/naver")) return "&method=naver";
+        return "";
+    }
+
     @Override
     public void onAuthenticationFailure(
             HttpServletRequest request, HttpServletResponse response, AuthenticationException exception)
             throws IOException {
-        RequestDiagnostics.failure(request, "LOGIN_FAILURE", "oauth_callback", "카카오 인증 처리 실패", exception);
+        RequestDiagnostics.failure(request, "LOGIN_FAILURE", "oauth_callback", "소셜 인증 처리 실패", exception);
 
         String redirectUrl = UriComponentsBuilder.fromUriString(frontendRedirectUrl)
-                .queryParam("error", "login_failed")
+                .queryParam("error", request.getAttribute(SocialFlow.KEY) == null ? "login_failed" : "social_failed")
                 .encode(StandardCharsets.UTF_8)
                 .build()
                 .toUriString();
 
-        response.sendRedirect(redirectUrl);
+        response.sendRedirect(redirectUrl + methodSuffix(request));
         request.setAttribute(OperationMetricsContext.CODE, "LOGIN_FAILURE");
         request.setAttribute(OperationMetricsContext.OUTCOME, "failure");
     }

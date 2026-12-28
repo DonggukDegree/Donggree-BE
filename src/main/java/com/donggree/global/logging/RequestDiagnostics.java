@@ -160,7 +160,15 @@ public final class RequestDiagnostics {
         if (template != null && !template.toString().equals("/**")) return template.toString();
         if (isPdfUpload(request)) return "/api/users/me/reports";
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if (Set.of("/oauth/callback/kakao", "/oauth2/authorization/kakao", "/auth/refresh", "/auth/logout")
+        if (Set.of(
+                        "/oauth/callback/google",
+                        "/oauth/callback/naver",
+                        "/oauth2/authorization/google",
+                        "/oauth2/authorization/naver",
+                        "/oauth/callback/kakao",
+                        "/oauth2/authorization/kakao",
+                        "/auth/refresh",
+                        "/auth/logout")
                 .contains(path)) return path;
         if (path.equals("/api/admin") || path.startsWith("/api/admin/")) return "/api/admin/**";
         if (path.equals("/actuator") || path.startsWith("/actuator/")) return "/actuator/**";

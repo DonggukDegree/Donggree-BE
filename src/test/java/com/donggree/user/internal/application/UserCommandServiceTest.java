@@ -35,6 +35,9 @@ class UserCommandServiceTest {
     private UserCommandService userCommandService;
 
     @Mock
+    private com.donggree.user.internal.domain.SocialAccountRepository accounts;
+
+    @Mock
     private MemberRepository memberRepository;
 
     @Mock

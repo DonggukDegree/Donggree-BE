@@ -95,6 +95,11 @@ public class SecurityConfig {
             ObjectMapper objectMapper,
             Environment env,
             ObjectProvider<MemberAccessGuard> accessGuard,
+            ObjectProvider<SocialAuthorizationResolver> resolver,
+            ObjectProvider<
+                            org.springframework.security.oauth2.client.web.AuthorizationRequestRepository<
+                                    org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest>>
+                    requests,
             AdminAccess adminAccess)
             throws Exception {
         // 정지 회원은 기존 로그인 토큰으로도 요청하지 못하게 필터에서 바로 막는다.
@@ -104,18 +109,30 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource corsSource = new UrlBasedCorsConfigurationSource();
         corsSource.registerCorsConfiguration("/**", corsConfiguration);
         http.cors(cors -> cors.configurationSource(corsSource))
-                // API는 Bearer 인증이며, 운영에서 쿠키로 인증하는 쓰기 요청은 토큰 갱신뿐이다.
+                // 쿠키를 사용하는 갱신과 가입 대기 및 연동 절차는 허용한 브라우저 출처에서만 처리한다.
                 // 기존 브라우저는 CORS 허용 출처가 확인될 때에만 별도 CSRF 토큰 없이 갱신한다.
                 .csrf(csrf -> csrf.requireCsrfProtectionMatcher(
-                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/auth/refresh"))
+                                new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                                        PathPatternRequestMatcher.withDefaults()
+                                                .matcher(HttpMethod.POST, "/auth/refresh"),
+                                        PathPatternRequestMatcher.withDefaults()
+                                                .matcher(HttpMethod.POST, "/auth/social/**")))
                         .ignoringRequestMatchers(request -> hasTrustedSourceOrigin(request, corsConfiguration)))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 // API 인증은 JWT(Bearer)로만 한다. OAuth 로그인 성공 인증을 세션에 저장/복원하지 않아
-                // 이후 요청이 OAuthMember 세션으로 인증되는 것을 막는다. (OAuth 핸드셰이크용 세션은 별개로 유지)
+                // 이후 요청이 외부 제공자의 세션으로 인증되는 것을 막는다. (OAuth 핸드셰이크용 세션은 별개로 유지)
                 .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(PERMIT_URIS).permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/auth/social/status").permitAll();
+                    auth.requestMatchers(
+                                    HttpMethod.POST,
+                                    "/auth/social/signup",
+                                    "/auth/social/link",
+                                    "/auth/social/confirm",
+                                    "/auth/social/cancel")
+                            .permitAll();
                     if (isLocal) {
                         auth.requestMatchers("/auth/test-login").permitAll();
                     }
@@ -178,7 +195,13 @@ public class SecurityConfig {
                                     request, "AUTH403_1", "authorization", "요청 권한 부족", accessDeniedException);
                             writeErrorResponse(response, GeneralErrorCode.FORBIDDEN, objectMapper);
                         }))
-                .oauth2Login(oauth -> oauth.redirectionEndpoint(endpoint -> endpoint.baseUri("/oauth/callback/*"))
+                .oauth2Login(oauth -> oauth.authorizedClientRepository(new LoginOnlyClients())
+                        .authorizationEndpoint(endpoint -> {
+                            requests.ifAvailable(endpoint::authorizationRequestRepository);
+                            resolver.ifAvailable(endpoint::authorizationRequestResolver);
+                        })
+                        .tokenEndpoint(endpoint -> endpoint.accessTokenResponseClient(SocialClients.tokenClient()))
+                        .redirectionEndpoint(endpoint -> endpoint.baseUri("/oauth/callback/*"))
                         .userInfoEndpoint(userInfo -> userInfo.userService(oAuth2UserService))
                         .successHandler(oAuthSuccessHandler)
                         .failureHandler(oAuthFailureHandler))
