@@ -95,7 +95,7 @@ public class SecurityConfig {
             ObjectMapper objectMapper,
             Environment env,
             ObjectProvider<MemberAccessGuard> accessGuard,
-            ObjectProvider<SocialAuthorizationResolver> resolver,
+            ObjectProvider<org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver> resolver,
             ObjectProvider<
                             org.springframework.security.oauth2.client.web.AuthorizationRequestRepository<
                                     org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest>>

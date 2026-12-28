@@ -22,13 +22,10 @@ public class SocialAuthorizationRequests implements AuthorizationRequestReposito
         if (auth != null) {
             var session = req.getSession();
             if ("1".equals(req.getParameter("social"))) {
-                Object flow = session.getAttribute(SocialFlow.KEY);
+                // 재인증 옵션을 적용할 때 묶은 버전만 사용한다. 그 뒤 생성된 세션으로 대체하지 않는다.
+                String version = auth.getAttribute(SocialAuthorizationResolver.REAUTH_VERSION);
                 auth = OAuth2AuthorizationRequest.from(auth)
-                        .attributes(a -> a.put(
-                                SocialFlow.KEY,
-                                flow instanceof SocialFlow pending
-                                        ? pending.version().toString()
-                                        : "expired"))
+                        .attributes(a -> a.put(SocialFlow.KEY, version == null ? "expired" : version))
                         .build();
             } else session.removeAttribute(SocialFlow.KEY);
         }

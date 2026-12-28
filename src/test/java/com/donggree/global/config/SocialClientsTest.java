@@ -2,6 +2,9 @@ package com.donggree.global.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.donggree.user.internal.domain.enums.SocialProvider;
+import com.donggree.user.internal.infrastructure.SocialAuthorizationResolver;
+import com.donggree.user.internal.infrastructure.SocialFlow;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.security.oauth2.client.OAuth2ClientProperties;
 import org.springframework.mock.env.MockEnvironment;
@@ -23,6 +26,10 @@ class SocialClientsTest {
             var request = new MockHttpServletRequest("GET", path);
             request.setServletPath(path);
             request.setParameter("social", "1");
+            assertThat(resolver.resolve(request).getAdditionalParameters()).doesNotContainKeys("prompt", "auth_type");
+            request.removeParameter("social");
+            var proof = SocialProvider.valueOf(provider.toUpperCase(java.util.Locale.ROOT));
+            SocialFlow.manage(7L, SocialProvider.KAKAO, proof, null).save(request.getSession());
             var auth = resolver.resolve(request);
             assertThat(auth.getRedirectUri()).isEqualTo("http://localhost/oauth/callback/" + provider);
             assertThat(auth.getAuthorizationRequestUri())
