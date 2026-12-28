@@ -24,6 +24,24 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 class OperationMetricsFilterTest {
     @Test
+    void 가입_대기를_로그인_성공으로_집계하지_않는다() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/oauth/callback/google");
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> {
+            req.setAttribute(OperationMetricsContext.SOCIAL_OPERATION, "signup_pending");
+            req.setAttribute(OperationMetricsContext.PROVIDER, "google");
+            response.setStatus(302);
+        });
+        assertThat(registry.get("donggree.operation")
+                        .tags("operation", "signup_pending", "provider", "google")
+                        .timer()
+                        .count())
+                .isOne();
+        assertThat(registry.find("donggree.operation").tag("operation", "login").timer())
+                .isNull();
+    }
+
+    @Test
     void 이메일_제한_코드를_일반_HTTP오류로_축약하지_않는다() throws Exception {
         var request = new MockHttpServletRequest("POST", "/api/users/me/school-email-verification/codes");
         var response = new MockHttpServletResponse();

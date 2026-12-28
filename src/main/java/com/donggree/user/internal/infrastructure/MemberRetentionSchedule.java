@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
-/** 매일 새벽 탈퇴 후 1년이 지난 회원의 카카오 회원번호를 파기한다. 실패해도 다음 날 다시 처리한다. */
+/** 매일 새벽 탈퇴 후 1년이 지난 회원의 소셜 식별자를 파기한다. 실패해도 다음 날 다시 처리한다. */
 @Configuration
 @EnableScheduling
 @RequiredArgsConstructor

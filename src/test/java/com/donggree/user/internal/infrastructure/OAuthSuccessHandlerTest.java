@@ -11,7 +11,6 @@ import com.donggree.global.auth.JwtProperties;
 import com.donggree.global.auth.JwtTokenProvider;
 import com.donggree.global.auth.MemberAccessGuard;
 import com.donggree.user.internal.domain.Member;
-import com.donggree.user.internal.domain.MemberRepository;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
@@ -20,17 +19,17 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class OAuthSuccessHandlerTest {
 
     private static final String SECRET = "donggree-test-jwt-secret-key-must-be-at-least-256-bits-long";
 
-    private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final MemberAccessGuard accessGuard = mock(MemberAccessGuard.class);
+    private final com.donggree.user.internal.application.SocialAccountService social =
+            mock(com.donggree.user.internal.application.SocialAccountService.class);
     private final OAuthSuccessHandler handler = new OAuthSuccessHandler(
-            new JwtTokenProvider(new JwtProperties(SECRET, 1_800_000L, 604_800_000L)), memberRepository, accessGuard);
+            new JwtTokenProvider(new JwtProperties(SECRET, 1_800_000L, 604_800_000L)), accessGuard, social);
     private Member member;
 
     @BeforeEach
@@ -55,7 +54,7 @@ class OAuthSuccessHandlerTest {
                 .contains("suspensionByReport=true")
                 .doesNotContain("accessToken");
         assertThat(response.getHeader("Set-Cookie")).isNull();
-        verify(memberRepository, never()).save(ArgumentMatchers.any());
+        verify(social, never()).saveSession(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     @Test
@@ -68,14 +67,21 @@ class OAuthSuccessHandlerTest {
         handler.onAuthenticationSuccess(request, response, authentication());
 
         assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:5173/login/callback?login=success");
-        assertThat(member.getRefreshToken()).isNotBlank();
+        var token = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(social).saveSession(ArgumentMatchers.eq(7L), ArgumentMatchers.any(), token.capture());
+        assertThat(token.getValue()).isNotBlank();
         assertThat(response.getHeader("Set-Cookie"))
-                .startsWith("refreshToken=" + member.getRefreshToken() + ";")
+                .startsWith("refreshToken=" + token.getValue() + ";")
                 .contains("HttpOnly", "Secure", "SameSite=Lax");
-        verify(memberRepository).save(member);
     }
 
-    private TestingAuthenticationToken authentication() {
-        return new TestingAuthenticationToken(new OAuthMember(member, Map.of("id", "kakao-1")), null);
+    private org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken authentication() {
+        given(social.login(ArgumentMatchers.any())).willReturn(Optional.of(member));
+        var user = new org.springframework.security.oauth2.core.user.DefaultOAuth2User(
+                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("id", "kakao-1"),
+                "id");
+        return new org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken(
+                user, user.getAuthorities(), "kakao");
     }
 }
