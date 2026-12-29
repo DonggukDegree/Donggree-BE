@@ -27,13 +27,7 @@ pg_stat_statements:
 # 순위를 매기기 전에 한 행으로 합쳐 중복 라벨로 인한 수집 실패를 막는다.
 pg_stat_statements_top:
   query: |
-    SELECT
-      queryid::text AS queryid,
-      left(regexp_replace(sample_query, '\s+', ' ', 'g'), 80) AS query,
-      calls,
-      mean_ms,
-      max_ms
-    FROM (
+    WITH totals AS (
       SELECT
         queryid,
         min(query COLLATE "C") AS sample_query,
@@ -46,14 +40,46 @@ pg_stat_statements_top:
         AND calls > 0
         AND query NOT LIKE '%pg_stat_statements%'
       GROUP BY queryid
-      ORDER BY mean_ms DESC, queryid
-      LIMIT 10
-    ) AS slow_queries
+    ), classified AS (
+      -- 호출 주기나 실행 계정 대신 실제 조회 대상을 근거로 분류한다.
+      -- 정규화된 SQL에서 근거를 찾지 못하면 서비스 순위에 넣지 않는다.
+      SELECT *,
+        CASE
+          WHEN sample_query ~* '\m(pg_stat[a-z0-9_]*|pg_database|pg_settings|pg_locks|pg_replication_slots|pg_is_in_recovery|pg_current_wal_lsn|pg_last_xact_replay_timestamp|pg_postmaster_start_time|pg_database_size)\M'
+            THEN 'monitoring'
+          WHEN lower(substring(sample_query FROM '(?i)\m(?:from|join|update|into)\s+(?:public\.)?([a-z_][a-z0-9_]*)\M')) IN (
+            SELECT relname::text FROM pg_stat_user_tables
+            WHERE schemaname = 'public' AND relname <> 'flyway_schema_history'
+          ) THEN 'service'
+          ELSE 'unknown'
+        END AS workload
+      FROM totals
+    ), ranked AS (
+      SELECT *,
+        row_number() OVER (PARTITION BY workload ORDER BY mean_ms DESC, queryid) AS category_rank,
+        row_number() OVER (ORDER BY mean_ms DESC, queryid) AS overall_rank
+      FROM classified
+    )
+    SELECT
+      queryid::text AS queryid,
+      workload,
+      -- 기존 전체 상위 10건 외에 SQL 미리보기를 추가로 내보내지 않는다.
+      CASE WHEN overall_rank <= 10 THEN left(regexp_replace(sample_query, '\s+', ' ', 'g'), 80)
+           ELSE '' END AS query,
+      calls,
+      mean_ms,
+      max_ms
+    FROM ranked
+    WHERE category_rank <= 10
+    ORDER BY mean_ms DESC, queryid
   master: true
   metrics:
     - queryid:
         usage: "LABEL"
         description: "쿼리 식별자"
+    - workload:
+        usage: "LABEL"
+        description: "조회 대상 기준 분류(service, monitoring, unknown)"
     - query:
         usage: "LABEL"
         description: "쿼리 텍스트(80자 축약)"

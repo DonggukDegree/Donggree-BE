@@ -29,6 +29,14 @@ SET ROLE second_user;
 SELECT pg_sleep(0.02), 736;
 SELECT pg_sleep(0.02), 736;
 RESET ROLE;
+CREATE TABLE sample_service (id integer);
+SELECT id FROM public.sample_service;
+SELECT id FROM public.sample_service;
+SELECT count(*) FROM pg_stat_activity;
+-- 같은 모양의 쿼리를 다른 테이블로 실행해 전체 순위 밖에도 서비스 행이 남는지 확인한다.
+SELECT format('CREATE TABLE fixture_%s (id integer)', n) FROM generate_series(1, 12) n \gexec
+SELECT format('SELECT pg_sleep(0.003) FROM fixture_%s RIGHT JOIN pg_database ON false LIMIT 1', n)
+FROM generate_series(1, 12) n \gexec
 \c postgres
 SELECT pg_sleep(0.06), 736;
 SQL
@@ -48,10 +56,16 @@ for version in v0.15.0 v0.16.0; do
     /^pg_up / { up = $NF }
     /^pg_exporter_last_scrape_error / { ok = ($NF == 0) }
     /^pg_stat_statements_mean_time_ms\{/ { summary++ }
-    /^pg_stat_statements_top_calls\{.*pg_sleep/ { calls++; total = $NF }
-    /^pg_stat_statements_top_mean_ms\{.*pg_sleep/ { means++ }
-    /^pg_stat_statements_top_max_ms\{.*pg_sleep/ { maxima++ }
+    /^pg_stat_statements_top_calls\{.*pg_sleep.*workload="unknown"/ { calls++; total = $NF }
+    /^pg_stat_statements_top_mean_ms\{.*pg_sleep.*workload="unknown"/ { means++ }
+    /^pg_stat_statements_top_max_ms\{.*pg_sleep.*workload="unknown"/ { maxima++ }
+    /^pg_stat_statements_top_calls\{.*workload="service"/ { service++; service_calls = $NF }
+    /^pg_stat_statements_top_calls\{.*workload="monitoring"/ { monitoring++ }
     END {
+      if (service != 1 || service_calls != 2 || monitoring != 10) {
+        print "분류별 상위 쿼리 검증 실패" > "/dev/stderr"
+        exit 1
+      }
       if (up != 1 || !ok || summary != 1 || calls != 1 || total != 3 || means != 1 || maxima != 1) {
         print "기본 지표 또는 쿼리별 집계 검증 실패" > "/dev/stderr"
         exit 1
