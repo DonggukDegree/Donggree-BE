@@ -26,13 +26,13 @@ class DatabaseMigrationTest extends MigrationDatabase {
     @Test
     void 빈_DB에는_데이터_없이_최신_스키마를_적용하고_재시작_시_재실행하지_않는다() throws Exception {
         var flyway = flyway();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(35);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(36);
         for (String table : TABLES)
             assertThat(scalar("SELECT count(*) FROM public." + table)).isEqualTo("0");
         assertThat(
                         scalar(
                                 "SELECT version FROM public.flyway_schema_history WHERE success AND type='SQL' ORDER BY installed_rank DESC LIMIT 1"))
-                .isEqualTo("33");
+                .isEqualTo("34");
         assertThat(scalar("SELECT to_regclass('public.school_email_verification')"))
                 .isNull();
         execute("INSERT INTO public.college (college_name) VALUES ('migration-test')");
@@ -76,11 +76,11 @@ class DatabaseMigrationTest extends MigrationDatabase {
                 .load()
                 .migrate();
         var latest = flyway();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
         assertThat(
                         scalar(
-                                "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM public.flyway_schema_history WHERE success AND version IN ('31','32','33')"))
-                .isEqualTo("31,32,33");
+                                "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM public.flyway_schema_history WHERE success AND version IN ('31','32','33','34')"))
+                .isEqualTo("31,32,33,34");
         assertThat(
                         scalar(
                                 "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='member' AND column_name='profile_character'"))
@@ -108,7 +108,7 @@ class DatabaseMigrationTest extends MigrationDatabase {
         var before = dataSnapshot();
         var flyway = flyway();
         flyway.baseline();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(34);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(35);
         assertThat(dataSnapshot()).isEqualTo(before);
         assertThat(scalar("SELECT count(*) FROM public.member WHERE profile_character IS NOT NULL"))
                 .isEqualTo("0");
@@ -152,6 +152,6 @@ class DatabaseMigrationTest extends MigrationDatabase {
                 .isInstanceOf(FlywayException.class)
                 .hasMessageContaining("checksum");
         assertThat(scalar("SELECT count(*) FROM public.flyway_schema_history WHERE success"))
-                .isEqualTo("35");
+                .isEqualTo("36");
     }
 }

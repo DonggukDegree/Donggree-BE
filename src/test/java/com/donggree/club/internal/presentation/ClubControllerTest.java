@@ -342,7 +342,8 @@ class ClubControllerTest extends RestDocsSupport {
                                         .description("모집 상태(BEFORE·OPEN·CLOSED). 모집 건이 없으면 BEFORE"),
                                 parameterWithName("sort")
                                         .optional()
-                                        .description("NAME(기본)·DEADLINE(마감 임박)·MEMBERS(인원 많은)·OLDEST(창립 오래된)"),
+                                        .description(
+                                                "DEADLINE(기본, 마감 임박), UPDATED(정보와 모집 변경), FAVORITES(찜 많은), OLDEST(창립 오래된). 동점은 이름순. 기존 NAME, MEMBERS 요청도 지원"),
                                 parameterWithName("ids").optional().description("이 ID의 동아리로만 좁힌다(찜 모아보기)"),
                                 parameterWithName("cursor").optional().description("이전 묶음의 nextCursor. 첫 묶음은 생략")),
                         responseFields(

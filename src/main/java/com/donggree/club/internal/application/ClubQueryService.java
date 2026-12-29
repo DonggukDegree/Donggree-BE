@@ -17,6 +17,7 @@ import com.donggree.club.internal.domain.RecruitmentSelection;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -41,7 +42,8 @@ public class ClubQueryService {
     public ClubPageReadModel getClubs(ClubSearch search, String cursor) {
         List<ClubListRow> visible =
                 clubQueries.findListRows().stream().filter(row -> !row.hidden()).toList();
-        return ClubCatalog.page(visible, search, decode(cursor), clock.now());
+        Map<Long, Long> counts = search.sort() == ClubSort.FAVORITES ? clubQueries.findFavoriteCounts() : Map.of();
+        return ClubCatalog.page(visible, search, decode(cursor), clock.now(), counts);
     }
 
     /** 검색 엔진용 사이트맵에 실을 동아리(목록에 보이는 모든 동아리, 숨긴 동아리 제외) ID와 정보 갱신 시각. */
