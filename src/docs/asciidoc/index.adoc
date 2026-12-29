@@ -26,9 +26,25 @@ operation::auth-refresh[]
 
 operation::auth-logout[]
 
+==== 소셜 로그인과 연동
+
+operation::social-accounts[]
+
+operation::social-start[]
+
+operation::social-status[]
+
+operation::social-signup[]
+
+operation::social-link[]
+
+operation::social-confirm[]
+
+operation::social-cancel[]
+
 ==== 이용 제한(정지) 회원
 
-신고 처리나 관리자 판단으로 정지된 회원은 정지 종료 시각까지 동그리를 이용할 수 없다. 로그인하면 토큰을 발급하지 않고 프론트 로그인 콜백으로 `suspendedUntil`·`suspensionDays`·`suspensionByReport` 쿼리를 넘긴다. 이미 로그인해 있던 회원의 API 요청과 토큰 재발급(`/auth/refresh`)은 403(AUTH403_2)을 반환하며 `result`에 `suspendedUntil`(다시 이용 가능 시각)·`days`(정지 일수)·`byReport`(신고 처리 정지 여부)를 담는다. 정지는 탈퇴 후 재가입(같은 회원 ID 재활성화)으로 풀리지 않는다.
+신고 처리나 관리자 판단으로 정지된 회원은 정지 종료 시각까지 동그리를 이용할 수 없다. 로그인하면 토큰을 발급하지 않고 프론트 로그인 콜백으로 `suspendedUntil`·`suspensionDays`·`suspensionByReport` 쿼리를 넘긴다. 이미 로그인해 있던 회원의 API 요청과 토큰 재발급(`/auth/refresh`)은 403(AUTH403_2)을 반환하며 `result`에 `suspendedUntil`(다시 이용 가능 시각)·`days`(정지 일수)·`byReport`(신고 처리 정지 여부)를 담는다. 정지는 탈퇴 당시 연결한 수단을 통한 1년 이내 재가입으로 풀리지 않는다.
 
 === 사용자 관리
 
@@ -227,7 +243,7 @@ operation::roadmap-get[]
 
 ==== 로드맵 저장
 
-계획 전체를 바꾸고 새 판정 결과를 반환한다. 값이 잘못되거나 한 학기에 담은 학점이 상한(정규 24, 계절 6)을 넘으면 400(ROADMAP400_1)을 반환한다.
+계획 전체를 바꾸고 새 판정 결과를 반환한다. 값이 잘못되거나 한 학기에 담은 학점이 상한(정규 24, 계절 8)을 넘으면 400(ROADMAP400_1)을 반환한다.
 
 operation::roadmap-save[]
 

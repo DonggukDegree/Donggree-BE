@@ -18,6 +18,9 @@ class MemberRetentionServiceTest {
     private MemberRetentionService service;
 
     @Mock
+    private com.donggree.user.internal.domain.SocialAccountRepository accounts;
+
+    @Mock
     private MemberRepository memberRepository;
 
     @Test

@@ -21,7 +21,7 @@ public record ClubSearch(
         affiliations = affiliations == null ? Set.of() : Set.copyOf(affiliations);
         fields = fields == null ? Set.of() : Set.copyOf(fields);
         recruitmentStatuses = recruitmentStatuses == null ? Set.of() : Set.copyOf(recruitmentStatuses);
-        sort = sort == null ? ClubSort.NAME : sort;
+        sort = sort == null ? ClubSort.DEADLINE : sort;
         ids = ids == null ? null : Set.copyOf(ids);
     }
 }

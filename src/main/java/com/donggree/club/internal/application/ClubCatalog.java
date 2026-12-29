@@ -12,6 +12,7 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 동아리 목록의 필터·정렬·커서 계산. 모집 상태·마감 임박은 조회 시각에 따라 달라져 저장 값으로 정렬할 수 없으므로,
@@ -24,7 +25,12 @@ public final class ClubCatalog {
     private ClubCatalog() {}
 
     /** @param after 이전 묶음의 마지막 위치. null이면 처음부터 */
-    static ClubPageReadModel page(List<ClubListRow> rows, ClubSearch search, ClubCursor after, LocalDateTime now) {
+    static ClubPageReadModel page(
+            List<ClubListRow> rows,
+            ClubSearch search,
+            ClubCursor after,
+            LocalDateTime now,
+            Map<Long, Long> favoriteCounts) {
         Collator collator = Collator.getInstance(Locale.KOREAN);
         Comparator<ClubCursor> order = Comparator.comparingInt(ClubCursor::group)
                 .thenComparingLong(ClubCursor::value)
@@ -32,7 +38,10 @@ public final class ClubCatalog {
                 .thenComparingLong(ClubCursor::id);
 
         List<Entry> matched = rows.stream()
-                .map(row -> toEntry(row, search.sort(), now))
+                .map(row -> {
+                    ClubSummaryReadModel club = summarize(row, now);
+                    return new Entry(club, key(club, row, search.sort(), now, favoriteCounts));
+                })
                 .filter(entry -> matches(entry, search, now))
                 .sorted(Comparator.comparing(Entry::key, order))
                 .toList();
@@ -45,11 +54,6 @@ public final class ClubCatalog {
         String nextCursor =
                 rest.size() > PAGE_SIZE ? page.get(page.size() - 1).key().encode() : null;
         return new ClubPageReadModel(page.stream().map(Entry::summary).toList(), nextCursor, matched.size());
-    }
-
-    private static Entry toEntry(ClubListRow row, ClubSort sort, LocalDateTime now) {
-        ClubSummaryReadModel summary = summarize(row, now);
-        return new Entry(summary, key(summary, sort, now));
     }
 
     /** 조회 시각 기준 현재 모집·활동 확인을 계산한 목록 카드. */
@@ -86,8 +90,15 @@ public final class ClubCatalog {
                 : recruitment.schedule().statusAt(now);
     }
 
-    private static ClubCursor key(ClubSummaryReadModel club, ClubSort sort, LocalDateTime now) {
+    private static ClubCursor key(
+            ClubSummaryReadModel club,
+            ClubListRow row,
+            ClubSort sort,
+            LocalDateTime now,
+            Map<Long, Long> favoriteCounts) {
         return switch (sort) {
+            case UPDATED -> new ClubCursor(0, -epochMicros(row.lastUpdatedAt()), club.name(), club.id());
+            case FAVORITES -> new ClubCursor(0, -favoriteCounts.getOrDefault(club.id(), 0L), club.name(), club.id());
             case NAME -> new ClubCursor(0, 0, club.name(), club.id());
             case MEMBERS -> club.totalMemberCount() == null
                     ? new ClubCursor(1, 0, club.name(), club.id())
@@ -97,6 +108,11 @@ public final class ClubCatalog {
                     : new ClubCursor(0, club.foundedDate().toEpochDay(), club.name(), club.id());
             case DEADLINE -> deadlineKey(club, now);
         };
+    }
+
+    // PostgreSQL timestamp(6)의 정밀도를 유지해 같은 초에 수정된 동아리도 구분한다.
+    private static long epochMicros(LocalDateTime value) {
+        return value.toEpochSecond(ZoneOffset.UTC) * 1_000_000L + value.getNano() / 1_000;
     }
 
     // 기간 모집 중(마감 빠른 순) → 상시모집 → 나머지(모집 전·마감).
