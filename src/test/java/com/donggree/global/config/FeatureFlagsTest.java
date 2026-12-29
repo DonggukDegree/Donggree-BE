@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,6 +23,24 @@ class FeatureFlagsTest {
                     assertThat(flags.isEnabled("cafeteria")).isTrue();
                     assertThat(flags.isEnabled("study")).isFalse();
                     assertThat(flags.isEnabled("unknown")).isFalse();
+                });
+    }
+
+    @Test
+    void 운영에서는_추가_인증_설정이_있어도_카카오_단독_가입을_유지한다() {
+        runner.withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues(
+                        "spring.profiles.active=prod",
+                        "FEATURE_SOCIAL_LOGIN=true",
+                        "FEATURE_GOOGLE_LOGIN=true",
+                        "FEATURE_NAVER_LOGIN=true")
+                .run(context -> {
+                    FeatureFlags flags = context.getBean(FeatureFlags.class);
+                    for (String key : java.util.List.of("social-login", "google-login", "naver-login")) {
+                        assertThat(context.getEnvironment().getProperty("app.features." + key))
+                                .isEqualTo("false");
+                        assertThat(flags.isEnabled(key)).isFalse();
+                    }
                 });
     }
 
