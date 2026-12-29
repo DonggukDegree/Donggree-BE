@@ -29,3 +29,10 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+# 추가 로그인 수단을 공개할 때까지 카카오 단독 가입과 기존 콜백을 유지한다.
+app:
+  features:
+    social-login: false
+    google-login: false
+    naver-login: false
