@@ -56,6 +56,29 @@ class MandalartIntegrationTest {
     }
 
     @Test
+    void 아코_프레임과_목표는_유지하고_달성_체크만_전체_해제한다() {
+        final String path = "/api/mandalart/2027";
+        given(members.findProfiles(List.of(73L))).willReturn(Map.of(73L, new MemberProfile(73L, "회원", null, false)));
+        var goals = nCopies(8, nCopies(9, "남산 산책"));
+        var checked = Map.of("theme", "ako", "font", "round", "goals", goals, "done", nCopies(64, true));
+        var first = http.exchange(path, HttpMethod.PUT, new HttpEntity<>(checked, headers(73L)), JsonNode.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(first.getBody().at("/result/done/63").asBoolean()).isTrue();
+
+        var reset = Map.of("version", 0, "theme", "ako", "font", "round", "goals", goals, "done", nCopies(64, false));
+        var updated = http.exchange(path, HttpMethod.PUT, new HttpEntity<>(reset, headers(73L)), JsonNode.class);
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var saved = http.exchange(path, HttpMethod.GET, new HttpEntity<>(headers(73L)), JsonNode.class)
+                .getBody()
+                .path("result");
+        assertThat(saved.path("version").asLong()).isOne();
+        assertThat(saved.path("theme").asText()).isEqualTo("ako");
+        assertThat(saved.path("font").asText()).isEqualTo("round");
+        assertThat(saved.path("goals")).isEqualTo(first.getBody().at("/result/goals"));
+        assertThat(saved.path("done")).hasSize(64).allMatch(value -> value.isBoolean() && !value.asBoolean());
+    }
+
+    @Test
     void 두_회원의_비공개_기록과_탈퇴_후_재저장_차단() {
         final String path = "/api/mandalart/2027";
         for (long id : List.of(71L, 72L)) {

@@ -8,6 +8,14 @@ import org.junit.jupiter.api.Test;
 
 class PlanTest {
     @Test
+    void 기존_테마와_아코_프레임을_지원한다() {
+        for (var theme : List.of("white", "blue", "red", "green", "pink", "mono", "ako")) {
+            var plan = new Plan(theme, "hand", nCopies(8, nCopies(9, "독서")), nCopies(64, false));
+            assertThat(plan.theme()).isEqualTo(theme);
+        }
+    }
+
+    @Test
     void 목표_크기와_달성_상태를_검증한다() {
         java.util.List<String> row = new ArrayList<>(nCopies(9, "운동"));
         var goals = nCopies(8, row);
