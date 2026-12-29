@@ -6,7 +6,8 @@ import java.util.List;
 public record Plan(String theme, String font, List<List<String>> goals, List<Boolean> done) {
     public Plan {
         if (theme == null
-                || !List.of("white", "blue", "red", "green", "pink", "mono").contains(theme)
+                || !List.of("white", "blue", "red", "green", "pink", "mono", "ako")
+                        .contains(theme)
                 || font == null
                 || !List.of("hand", "sans", "serif", "round", "pen").contains(font)
                 || goals == null
