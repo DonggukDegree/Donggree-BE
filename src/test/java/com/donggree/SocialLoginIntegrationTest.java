@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.donggree.user.internal.domain.SocialIdentity;
+import com.donggree.user.internal.domain.enums.SocialProvider;
+import com.donggree.user.internal.infrastructure.SocialFlow;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,48 @@ import org.springframework.web.util.UriComponentsBuilder;
 class SocialLoginIntegrationTest {
     @Autowired
     MockMvc mvc;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"KAKAO", "GOOGLE"})
+    void 기존_계정_확인_후_새_네이버는_일반_인증으로_연결하고_취소해도_로그인되지_않는다(String provider) throws Exception {
+        var session = new MockHttpSession();
+        var proof = SocialProvider.valueOf(provider);
+        var flow = SocialFlow.manage(7L, SocialProvider.NAVER, proof, null)
+                .authenticated(new SocialIdentity(proof, "verified", null), 7L);
+        flow.save(session);
+
+        var result = mvc.perform(
+                        get("/oauth2/authorization/naver").param("social", "1").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        var query = UriComponentsBuilder.fromUriString(result.getResponse().getRedirectedUrl())
+                .build(true)
+                .getQueryParams();
+        assertThat(query).doesNotContainKey("auth_type");
+        assertThat(URLDecoder.decode(query.getFirst("redirect_uri"), StandardCharsets.UTF_8))
+                .isEqualTo("http://localhost/oauth/callback/naver");
+        var callback = mvc.perform(get("/oauth/callback/naver")
+                        .session(session)
+                        .param("state", URLDecoder.decode(query.getFirst("state"), StandardCharsets.UTF_8))
+                        .param("error", "access_denied"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(cookie().doesNotExist("refreshToken"))
+                .andReturn();
+        assertThat(callback.getRequest().getAttribute(SocialFlow.KEY))
+                .isEqualTo(flow.version().toString());
+        assertThat(callback.getResponse().getRedirectedUrl()).endsWith("?error=social_failed&method=naver");
+    }
+
+    @Test
+    void 다른_수단_해제_전_기존_네이버로_본인을_확인할_때는_재인증한다() throws Exception {
+        var session = new MockHttpSession();
+        SocialFlow.manage(7L, SocialProvider.KAKAO, SocialProvider.NAVER, 3L).save(session);
+        var result = mvc.perform(
+                        get("/oauth2/authorization/naver").param("social", "1").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        assertThat(result.getResponse().getRedirectedUrl()).contains("auth_type=reauthenticate");
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"kakao", "google", "naver"})
