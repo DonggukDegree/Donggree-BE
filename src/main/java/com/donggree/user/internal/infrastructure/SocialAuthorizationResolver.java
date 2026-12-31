@@ -44,8 +44,7 @@ public class SocialAuthorizationResolver implements OAuth2AuthorizationRequestRe
                         case "kakao" -> params.put("prompt", "login");
                         case "naver" -> {
                             // 기존 수단으로 본인을 확인한 뒤 새 네이버 계정을 추가할 때만 일반 인증을 사용한다.
-                            boolean addingNaver = flow.management() && flow.proof() != null && flow.removeId() == null;
-                            if (!addingNaver) params.put("auth_type", "reauthenticate");
+                            if (!flow.awaitingNaverLink()) params.put("auth_type", "reauthenticate");
                         }
                         case "google" -> params.put("prompt", "select_account");
                         default -> throw new IllegalArgumentException("지원하지 않는 로그인 수단");

@@ -55,6 +55,8 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
                 var next = flow.authenticated(identity, owner);
                 next.save(session);
                 if (next.ready()) response.sendRedirect(frontendRedirectUrl + "?social=confirm");
+                // 네이버 인증을 앞선 제공자의 리다이렉트에서 분리해 동그리 페이지에서 시작한다.
+                else if (next.awaitingNaverLink()) response.sendRedirect(frontendRedirectUrl + "?social=continue");
                 else
                     response.sendRedirect(request.getContextPath() + "/oauth2/authorization/"
                             + next.next().key() + "?social=1");

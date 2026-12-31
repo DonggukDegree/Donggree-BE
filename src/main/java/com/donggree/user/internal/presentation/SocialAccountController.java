@@ -44,7 +44,7 @@ public class SocialAccountController {
     @GetMapping("/auth/social/status")
     public ApiResponse<SocialFlowResponse> status(HttpSession session) {
         var flow = SocialFlow.current(session);
-        if (!flow.signupPending() && !flow.ready()) throw SocialFlow.invalid();
+        if (!flow.signupPending() && !flow.ready() && !flow.awaitingNaverLink()) throw SocialFlow.invalid();
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK,
                 new SocialFlowResponse(
@@ -53,7 +53,8 @@ public class SocialAccountController {
                         flow.verifyWith(),
                         flow.management(),
                         flow.removeId() != null,
-                        flow.signupPending()));
+                        flow.signupPending(),
+                        flow.awaitingNaverLink()));
     }
 
     @PostMapping("/api/users/me/social-accounts/start")
