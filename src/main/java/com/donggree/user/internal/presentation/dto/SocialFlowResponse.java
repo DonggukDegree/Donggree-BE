@@ -9,4 +9,5 @@ public record SocialFlowResponse(
         SocialProvider verifyWith,
         boolean management,
         boolean removal,
-        boolean signup) {}
+        boolean signup,
+        boolean awaitingNaverLink) {}

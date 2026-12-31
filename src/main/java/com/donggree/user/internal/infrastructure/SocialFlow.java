@@ -61,6 +61,10 @@ public record SocialFlow(
         return proof != null && (candidate != null || removeId != null);
     }
 
+    public boolean awaitingNaverLink() {
+        return management && target == SocialProvider.NAVER && proof != null && !ready();
+    }
+
     public SocialProvider next() {
         if (ready() || signupPending()) throw invalid();
         return proof == null ? verifyWith : target;
