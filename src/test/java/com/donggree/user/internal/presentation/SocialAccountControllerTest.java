@@ -63,12 +63,30 @@ class SocialAccountControllerTest extends RestDocsSupport {
     }
 
     @Test
+    void 프로필의_기존_수단_확인_후에만_네이버_인증_계속을_알린다() throws Exception {
+        var started = SocialFlow.manage(7L, NAVER, KAKAO, null);
+        started.save(session);
+        mockMvc.perform(get("/auth/social/status").session(session)).andExpect(status().isConflict());
+
+        var verified = started.authenticated(new SocialIdentity(KAKAO, "id", null), 7L);
+        verified.save(session);
+        mockMvc.perform(get("/auth/social/status").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.awaitingNaverLink").value(true))
+                .andExpect(jsonPath("$.result.target").value("NAVER"));
+        mockMvc.perform(post("/auth/social/confirm").session(session).header("X-Social-Version", verified.version()))
+                .andExpect(status().isConflict());
+        verifyNoInteractions(accounts, sessions);
+    }
+
+    @Test
     void 기존_회원_연결과_확인() throws Exception {
         var pending = SocialFlow.signup(candidate);
         pending.save(session);
         mockMvc.perform(get("/auth/social/status").session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.target").value("GOOGLE"))
+                .andExpect(jsonPath("$.result.awaitingNaverLink").value(false))
                 .andExpect(jsonPath("$.result.subject").doesNotExist())
                 .andDo(document("social-status"));
         mockMvc.perform(post("/auth/social/link")

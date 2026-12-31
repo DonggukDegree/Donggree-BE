@@ -42,6 +42,25 @@ class OAuthSuccessHandlerTest {
     }
 
     @Test
+    void 기존_계정_확인_후_새_네이버_인증은_동그리_페이지에서_계속한다() throws Exception {
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var flow = SocialFlow.manage(7L, SocialProvider.NAVER, SocialProvider.KAKAO, null);
+        var proof = new SocialIdentity(SocialProvider.KAKAO, "kakao-1", null);
+        given(social.verifiedOwner(proof, 7L)).willReturn(7L);
+        flow.save(request.getSession());
+        request.setAttribute(SocialFlow.KEY, flow.version().toString());
+
+        handler.onAuthenticationSuccess(request, response, authentication("kakao", "kakao-1"));
+
+        var pending = SocialFlow.current(request.getSession());
+        assertThat(pending.awaitingNaverLink()).isTrue();
+        assertThat(pending.proof()).isEqualTo(proof);
+        assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:5173/login/callback?social=continue");
+        assertThat(response.getHeader("Set-Cookie")).isNull();
+    }
+
+    @Test
     void 새_네이버_인증_성공은_연결_확인만_요청하고_회원_세션을_바꾸지_않는다() throws Exception {
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
