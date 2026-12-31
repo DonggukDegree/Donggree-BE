@@ -8,7 +8,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.stereotype.Component;
 
-/** 기존 SSO 세션이 자동으로 다른 계정을 선택하지 않도록 제공자별 확인 단계를 요청한다. */
+/** 서버가 확인한 연결 단계에 따라 제공자별 인증 옵션을 지정한다. */
 @Component
 public class SocialAuthorizationResolver implements OAuth2AuthorizationRequestResolver {
     static final String REAUTH_VERSION = SocialAuthorizationResolver.class.getName() + ".version";
@@ -42,7 +42,11 @@ public class SocialAuthorizationResolver implements OAuth2AuthorizationRequestRe
                 .additionalParameters(params -> {
                     switch (id) {
                         case "kakao" -> params.put("prompt", "login");
-                        case "naver" -> params.put("auth_type", "reauthenticate");
+                        case "naver" -> {
+                            // 기존 수단으로 본인을 확인한 뒤 새 네이버 계정을 추가할 때만 일반 인증을 사용한다.
+                            boolean addingNaver = flow.management() && flow.proof() != null && flow.removeId() == null;
+                            if (!addingNaver) params.put("auth_type", "reauthenticate");
+                        }
                         case "google" -> params.put("prompt", "select_account");
                         default -> throw new IllegalArgumentException("지원하지 않는 로그인 수단");
                     }
