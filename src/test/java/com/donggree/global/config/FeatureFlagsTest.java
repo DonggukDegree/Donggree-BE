@@ -27,20 +27,26 @@ class FeatureFlagsTest {
     }
 
     @Test
-    void 운영에서는_추가_인증_설정이_있어도_카카오_단독_가입을_유지한다() {
+    void 운영에서_간편_로그인을_기본으로_제공한다() {
         runner.withInitializer(new ConfigDataApplicationContextInitializer())
-                .withPropertyValues(
-                        "spring.profiles.active=prod",
-                        "FEATURE_SOCIAL_LOGIN=true",
-                        "FEATURE_GOOGLE_LOGIN=true",
-                        "FEATURE_NAVER_LOGIN=true")
+                .withPropertyValues("spring.profiles.active=prod")
                 .run(context -> {
                     FeatureFlags flags = context.getBean(FeatureFlags.class);
                     for (String key : java.util.List.of("social-login", "google-login", "naver-login")) {
-                        assertThat(context.getEnvironment().getProperty("app.features." + key))
-                                .isEqualTo("false");
-                        assertThat(flags.isEnabled(key)).isFalse();
+                        assertThat(flags.isEnabled(key)).isTrue();
                     }
+                });
+    }
+
+    @Test
+    void 운영에서도_제공자별로_로그인을_끌_수_있다() {
+        runner.withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("spring.profiles.active=prod", "FEATURE_NAVER_LOGIN=false")
+                .run(context -> {
+                    FeatureFlags flags = context.getBean(FeatureFlags.class);
+                    assertThat(flags.isEnabled("social-login")).isTrue();
+                    assertThat(flags.isEnabled("google-login")).isTrue();
+                    assertThat(flags.isEnabled("naver-login")).isFalse();
                 });
     }
 

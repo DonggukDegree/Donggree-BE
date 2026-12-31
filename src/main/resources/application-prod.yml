@@ -30,9 +30,9 @@ springdoc:
   swagger-ui:
     enabled: false
 
-# 추가 로그인 수단을 공개할 때까지 카카오 단독 가입과 기존 콜백을 유지한다.
+# 운영은 간편 로그인을 기본으로 제공하고 장애 시 수단별로 끌 수 있다.
 app:
   features:
-    social-login: false
-    google-login: false
-    naver-login: false
+    social-login: ${FEATURE_SOCIAL_LOGIN:true}
+    google-login: ${FEATURE_GOOGLE_LOGIN:true}
+    naver-login: ${FEATURE_NAVER_LOGIN:true}
