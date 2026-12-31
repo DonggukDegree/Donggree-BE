@@ -11,6 +11,8 @@ import com.donggree.global.auth.JwtProperties;
 import com.donggree.global.auth.JwtTokenProvider;
 import com.donggree.global.auth.MemberAccessGuard;
 import com.donggree.user.internal.domain.Member;
+import com.donggree.user.internal.domain.SocialIdentity;
+import com.donggree.user.internal.domain.enums.SocialProvider;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +39,26 @@ class OAuthSuccessHandlerTest {
         ReflectionTestUtils.setField(handler, "frontendRedirectUrl", "http://localhost:5173/login/callback");
         member = Member.registerKakaoMember("kakao-1", "a@example.invalid");
         ReflectionTestUtils.setField(member, "id", 7L);
+    }
+
+    @Test
+    void 새_네이버_인증_성공은_연결_확인만_요청하고_회원_세션을_바꾸지_않는다() throws Exception {
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var flow = SocialFlow.manage(7L, SocialProvider.NAVER, SocialProvider.KAKAO, null)
+                .authenticated(new SocialIdentity(SocialProvider.KAKAO, "kakao-1", null), 7L);
+        flow.save(request.getSession());
+        request.setAttribute(SocialFlow.KEY, flow.version().toString());
+
+        handler.onAuthenticationSuccess(request, response, authentication("naver", "naver-1"));
+
+        var pending = SocialFlow.current(request.getSession());
+        assertThat(pending.ready()).isTrue();
+        assertThat(pending.proof()).isEqualTo(flow.proof());
+        assertThat(pending.candidate()).isEqualTo(new SocialIdentity(SocialProvider.NAVER, "naver-1", null));
+        assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:5173/login/callback?social=confirm");
+        assertThat(response.getHeader("Set-Cookie")).isNull();
+        org.mockito.Mockito.verifyNoInteractions(social);
     }
 
     @Test
@@ -77,11 +99,16 @@ class OAuthSuccessHandlerTest {
 
     private org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken authentication() {
         given(social.login(ArgumentMatchers.any())).willReturn(Optional.of(member));
+        return authentication("kakao", "kakao-1");
+    }
+
+    private org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken authentication(
+            String provider, String subject) {
         var user = new org.springframework.security.oauth2.core.user.DefaultOAuth2User(
                 java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")),
-                Map.of("id", "kakao-1"),
+                Map.of("id", subject),
                 "id");
         return new org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken(
-                user, user.getAuthorities(), "kakao");
+                user, user.getAuthorities(), provider);
     }
 }
