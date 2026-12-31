@@ -7,5 +7,9 @@ public final class OperationMetricsContext {
     public static final String OUTCOME = "com.donggree.global.metrics.OperationMetricsFilter.outcome";
     public static final String ACTOR = "com.donggree.global.metrics.OperationMetricsFilter.actor";
 
+    public static final String SOCIAL_OPERATION = "social.operation";
+    public static final String PROVIDER = "social.provider";
+    public static final String REAUTH = "social.reauth";
+
     private OperationMetricsContext() {}
 }

@@ -1,6 +1,7 @@
 package com.donggree.place.internal.application;
 
 import com.donggree.global.apiPayload.exception.GeneralException;
+import com.donggree.global.config.FeatureFlags;
 import com.donggree.place.internal.application.exception.PlaceErrorCode;
 import com.donggree.place.internal.application.readmodel.PlaceReviewPageReadModel;
 import com.donggree.place.internal.application.readmodel.PlaceReviewReadModel;
@@ -13,6 +14,7 @@ import com.donggree.transcript.TranscriptLookupService;
 import com.donggree.user.MemberProfile;
 import com.donggree.user.UserLookupService;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +39,7 @@ public class PlaceReviewQueryService {
     private final PlaceQueries placeQueries;
     private final UserLookupService userLookupService;
     private final TranscriptLookupService transcriptLookupService;
+    private final FeatureFlags featureFlags;
 
     /**
      * 작성자가 지우지 않은 리뷰를 최신순으로 10개씩 돌려준다. 숨긴 리뷰는 본문·별점 없이 넣는다.
@@ -62,15 +65,24 @@ public class PlaceReviewQueryService {
                 new ArrayList<>(page.stream().map(PlaceReview::getAuthorId).toList());
         mine.ifPresent(review -> authorIds.add(review.getAuthorId()));
         Map<Long, MemberProfile> profiles = userLookupService.findProfiles(authorIds);
-        Map<Long, Integer> semesters = transcriptLookupService.findCompletedSemestersByMemberIds(profiles.keySet());
+        Map<Long, Integer> stages = growthStages(profiles);
 
         return new PlaceReviewPageReadModel(
                 page.stream()
-                        .map(review -> toReadModel(review, memberId, profiles, semesters, !review.isVisible()))
+                        .map(review -> toReadModel(review, memberId, profiles, stages, !review.isVisible()))
                         .toList(),
                 hasNext ? page.getLast().getId() : null,
-                mine.map(review -> toReadModel(review, memberId, profiles, semesters, false))
+                mine.map(review -> toReadModel(review, memberId, profiles, stages, false))
                         .orElse(null));
+    }
+
+    private Map<Long, Integer> growthStages(Map<Long, MemberProfile> profiles) {
+        if (!featureFlags.isEnabled("pwa") || profiles.isEmpty()) return Map.of();
+
+        Map<Long, Integer> semesters = transcriptLookupService.findCompletedSemestersByMemberIds(profiles.keySet());
+        Map<Long, Integer> stages = new HashMap<>();
+        profiles.forEach((id, profile) -> stages.put(id, GrowthStage.of(profile.staff(), semesters.get(id))));
+        return stages;
     }
 
     /** @param masked 본문·별점을 비울지. 숨긴 리뷰를 목록에 넣을 때만 true */
@@ -78,7 +90,7 @@ public class PlaceReviewQueryService {
             PlaceReview review,
             Long memberId,
             Map<Long, MemberProfile> profiles,
-            Map<Long, Integer> semesters,
+            Map<Long, Integer> stages,
             boolean masked) {
         MemberProfile author = review.getAuthorId() == null ? null : profiles.get(review.getAuthorId());
         return new PlaceReviewReadModel(
@@ -90,7 +102,7 @@ public class PlaceReviewQueryService {
                 author == null ? null : author.nickname(),
                 author == null ? null : author.profileUrl(),
                 author != null && author.staff(),
-                author == null ? null : GrowthStage.of(author.staff(), semesters.get(author.memberId())),
+                author == null ? null : stages.get(author.memberId()),
                 review.isAuthor(memberId),
                 !review.isVisible());
     }

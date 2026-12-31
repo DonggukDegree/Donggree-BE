@@ -41,12 +41,12 @@ public class Member extends BaseEntity {
     @Column(length = 8)
     private String nickname;
 
-    /** 카카오 계정 이메일. 탈퇴 시 비우고, 1년 안에 같은 카카오로 돌아오면 다시 채운다. */
+    /** 카카오 계정 이메일. 연결 해제와 탈퇴 시 비운다. */
     @Column(length = 50)
     private String email;
 
     /** 카카오 회원번호. 탈퇴 후 1년간 재가입 시 정지 유지를 위해 보관하고, 이후 {@link #WITHDRAWN_OAUTH_ID_PREFIX} 값으로 바꾼다. */
-    @Column(name = "oauth_id", nullable = false, unique = true, length = 255)
+    @Column(name = "oauth_id", unique = true, length = 255)
     private String oauthId;
 
     @Column(name = "profile_url", length = 512)
@@ -91,6 +91,26 @@ public class Member extends BaseEntity {
 
     /** 탈퇴 1년이 지나 파기한 카카오 회원번호 자리에 넣는 값의 접두사. 뒤에 회원 ID를 붙여 unique를 지킨다. */
     public static final String WITHDRAWN_OAUTH_ID_PREFIX = "withdrawn:";
+
+    public static Member registerSocialMember(SocialIdentity identity) {
+        Member member = new Member();
+        member.role = Role.STUDENT;
+        member.mirrorKakao(identity);
+        return member;
+    }
+
+    // 구 버전 호환용 카카오 값. 새 제공자의 식별값은 이 필드에 넣지 않는다.
+    public void mirrorKakao(SocialIdentity identity) {
+        if (identity.provider() == com.donggree.user.internal.domain.enums.SocialProvider.KAKAO) {
+            oauthId = identity.subject();
+            email = identity.email() != null && identity.email().length() <= 50 ? identity.email() : null;
+        }
+    }
+
+    public void forgetKakao() {
+        oauthId = null;
+        email = null;
+    }
 
     private Member(String oauthId, String email) {
         this.oauthId = requireText(oauthId, "oauthId", 255);

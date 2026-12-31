@@ -6,7 +6,6 @@ import com.donggree.global.apiPayload.code.GeneralSuccessCode;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.auth.LoginMemberId;
 import com.donggree.global.logging.RequestDiagnostics;
-import com.donggree.transcript.internal.application.ReportDepartmentService;
 import com.donggree.transcript.internal.application.TranscriptCommandService;
 import com.donggree.transcript.internal.application.TranscriptUploadTelemetry;
 import com.donggree.transcript.internal.application.command.CourseRecordCreateCommand;
@@ -15,19 +14,12 @@ import com.donggree.transcript.internal.application.command.TranscriptCreateResu
 import com.donggree.transcript.internal.application.command.TranscriptParseResult;
 import com.donggree.transcript.internal.application.command.TranscriptUpdateResult;
 import com.donggree.transcript.internal.application.exception.TranscriptErrorCode;
-import com.donggree.transcript.internal.application.query.TranscriptQueryService;
-import com.donggree.transcript.internal.application.readmodel.TranscriptReportReadModel;
-import com.donggree.transcript.internal.application.readmodel.TranscriptReportReadModel.RawSemesterGroup;
 import com.donggree.transcript.internal.domain.enums.Grade;
 import com.donggree.transcript.internal.domain.transcript.TranscriptCreateData;
 import com.donggree.transcript.internal.presentation.dto.CourseRecordUpdateRequest;
 import com.donggree.transcript.internal.presentation.dto.CourseRecordUpdateResponse;
-import com.donggree.transcript.internal.presentation.dto.ReportDepartmentRequest;
-import com.donggree.transcript.internal.presentation.dto.ReportDepartmentResponse;
 import com.donggree.transcript.internal.presentation.dto.TranscriptCreateResponse;
 import com.donggree.transcript.internal.presentation.dto.TranscriptReportResponse;
-import com.donggree.transcript.internal.presentation.dto.TranscriptReportResponse.CourseRecord;
-import com.donggree.transcript.internal.presentation.dto.TranscriptReportResponse.Meta;
 import com.donggree.transcript.internal.presentation.dto.TranscriptReportResponse.SemesterCourses;
 import com.donggree.transcript.internal.presentation.swagger.TranscriptApi;
 import com.donggree.user.UserIdentityService;
@@ -36,8 +28,6 @@ import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -56,9 +46,8 @@ public class TranscriptController implements TranscriptApi {
     private static final List<String> REQUIRED_PDF_FIELDS =
             List.of("학번", "성명", "학적상태", "교육과정 적용년도", "총취득학점", "평점평균", "이수학기");
 
-    private final TranscriptQueryService transcriptQueryService;
+    private final TranscriptReportAssembler reportAssembler;
     private final TranscriptCommandService transcriptCommandService;
-    private final ReportDepartmentService reportDepartmentService;
     private final CurriculumLookupService curriculumLookupService;
     private final UserIdentityService memberIdentityService;
     private final UserLookupService userLookupService;
@@ -68,77 +57,7 @@ public class TranscriptController implements TranscriptApi {
     @GetMapping
     public ApiResponse<TranscriptReportResponse> getTranscriptReport(@LoginMemberId Long memberId) {
         userLookupService.requireDonggukStudent(memberId);
-        return ApiResponse.onSuccess(GeneralSuccessCode.OK, report(memberId));
-    }
-
-    @Override
-    @GetMapping("/departments")
-    public ApiResponse<List<ReportDepartmentResponse>> getReportDepartments(@LoginMemberId Long memberId) {
-        userLookupService.requireDonggukStudent(memberId);
-        return ApiResponse.onSuccess(
-                GeneralSuccessCode.OK,
-                reportDepartmentService.findSelectable(memberId).stream()
-                        .map(ReportDepartmentResponse::from)
-                        .toList());
-    }
-
-    @Override
-    @PutMapping("/department")
-    public ApiResponse<TranscriptReportResponse> changeReportDepartment(
-            @LoginMemberId Long memberId, @RequestBody ReportDepartmentRequest request) {
-        userLookupService.requireDonggukStudent(memberId);
-        reportDepartmentService.change(memberId, request.departmentId(), request.track());
-        return ApiResponse.onSuccess(GeneralSuccessCode.OK, report(memberId));
-    }
-
-    private TranscriptReportResponse report(Long memberId) {
-        TranscriptReportReadModel raw = transcriptQueryService.getTranscriptRawReport(memberId);
-
-        List<Long> deptIds = Stream.of(
-                        raw.meta().departmentId(),
-                        raw.meta().reportDepartmentId(),
-                        raw.meta().subMajor1Id(),
-                        raw.meta().subMajor2Id(),
-                        raw.meta().dualMajor1Id(),
-                        raw.meta().dualMajor2Id())
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-
-        Map<Long, String> deptNameMap = curriculumLookupService.findDepartmentNamesByIds(deptIds);
-        String collegeName = curriculumLookupService
-                .findCollegeNameByDepartmentId(raw.meta().departmentId())
-                .orElse(raw.meta().pdfCollegeName());
-        String departmentName = deptName(deptNameMap, raw.meta().departmentId());
-
-        Meta meta = new Meta(
-                raw.meta().admissionYear(),
-                collegeName,
-                departmentName != null ? departmentName : raw.meta().pdfDepartment(),
-                raw.meta().reportDepartmentId(),
-                curriculumLookupService
-                        .findCollegeNameByDepartmentId(raw.meta().reportDepartmentId())
-                        .orElse(null),
-                deptName(deptNameMap, raw.meta().reportDepartmentId()),
-                raw.meta().reportTrack(),
-                deptName(deptNameMap, raw.meta().subMajor1Id()),
-                deptName(deptNameMap, raw.meta().subMajor2Id()),
-                deptName(deptNameMap, raw.meta().dualMajor1Id()),
-                deptName(deptNameMap, raw.meta().dualMajor2Id()),
-                raw.meta().academicStatus(),
-                raw.meta().totalCredits(),
-                raw.meta().gpa(),
-                raw.meta().majorGpa(),
-                raw.meta().dualMajor1Gpa(),
-                raw.meta().completedSemesters(),
-                raw.meta().createdAt(),
-                raw.meta().updatedAt());
-
-        List<SemesterCourses> courses = raw.semesterGroups().stream()
-                .map(g -> new SemesterCourses(g.semester(), toCourseRecords(g)))
-                .toList();
-
-        return new TranscriptReportResponse(meta, courses);
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK, reportAssembler.report(memberId));
     }
 
     @Override
@@ -260,30 +179,11 @@ public class TranscriptController implements TranscriptApi {
         TranscriptUpdateResult result = transcriptCommandService.replaceCourseRecords(memberId, courses);
 
         List<SemesterCourses> updatedCourses = result.semesterGroups().stream()
-                .map(g -> new SemesterCourses(g.semester(), toCourseRecords(g)))
+                .map(g -> new SemesterCourses(g.semester(), TranscriptReportAssembler.toCourseRecords(g)))
                 .toList();
 
         return ApiResponse.onSuccess(
                 GeneralSuccessCode.OK,
                 new CourseRecordUpdateResponse(result.totalCredits(), result.gpa(), updatedCourses));
-    }
-
-    private String deptName(Map<Long, String> map, Long id) {
-        return id != null ? map.get(id) : null;
-    }
-
-    private List<CourseRecord> toCourseRecords(RawSemesterGroup group) {
-        return group.records().stream()
-                .map(r -> new CourseRecord(
-                        r.id(),
-                        r.courseCode(),
-                        r.courseName(),
-                        r.credits(),
-                        r.courseType(),
-                        r.originalCourseType(),
-                        r.areaName(),
-                        r.grade(),
-                        r.retake()))
-                .toList();
     }
 }

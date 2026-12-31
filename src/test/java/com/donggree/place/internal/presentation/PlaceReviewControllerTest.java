@@ -91,7 +91,7 @@ class PlaceReviewControllerTest extends RestDocsSupport {
                 .andExpect(jsonPath("$.result.reviews[0].author.staff").value(true))
                 .andExpect(jsonPath("$.result.reviews[1].author.staff").value(false))
                 .andExpect(jsonPath("$.result.reviews[0].author.growthStage").value(1))
-                .andExpect(jsonPath("$.result.reviews[1].author.growthStage").isEmpty())
+                .andExpect(jsonPath("$.result.reviews[1].author.growthStage").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.result.myReview.mine").value(true))
                 .andDo(document(
                         "place-review-list",
@@ -231,7 +231,7 @@ class PlaceReviewControllerTest extends RestDocsSupport {
             fieldWithPath("author.growthStage")
                     .optional()
                     .type(JsonFieldType.NUMBER)
-                    .description("작성자 성장 단계(1~4, 프로필 이미지용). 탈퇴한 작성자는 null"),
+                    .description("작성자 성장 단계(1~4, 프로필 이미지용). PWA 출시 전과 탈퇴한 작성자는 생략"),
             fieldWithPath("mine").description("요청 회원의 리뷰인지"),
             fieldWithPath("hidden").description("신고·관리자로 숨겨졌는지. 목록에서는 자리를 지키고 별점·본문이 null")
         };

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,6 +23,30 @@ class FeatureFlagsTest {
                     assertThat(flags.isEnabled("cafeteria")).isTrue();
                     assertThat(flags.isEnabled("study")).isFalse();
                     assertThat(flags.isEnabled("unknown")).isFalse();
+                });
+    }
+
+    @Test
+    void 운영에서_간편_로그인을_기본으로_제공한다() {
+        runner.withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("spring.profiles.active=prod")
+                .run(context -> {
+                    FeatureFlags flags = context.getBean(FeatureFlags.class);
+                    for (String key : java.util.List.of("social-login", "google-login", "naver-login")) {
+                        assertThat(flags.isEnabled(key)).isTrue();
+                    }
+                });
+    }
+
+    @Test
+    void 운영에서도_제공자별로_로그인을_끌_수_있다() {
+        runner.withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("spring.profiles.active=prod", "FEATURE_NAVER_LOGIN=false")
+                .run(context -> {
+                    FeatureFlags flags = context.getBean(FeatureFlags.class);
+                    assertThat(flags.isEnabled("social-login")).isTrue();
+                    assertThat(flags.isEnabled("google-login")).isTrue();
+                    assertThat(flags.isEnabled("naver-login")).isFalse();
                 });
     }
 

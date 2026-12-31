@@ -29,7 +29,15 @@ public record ClubListRow(
         LocalDate foundedDate,
         List<String> imageUrls,
         ClubRecruitmentReadModel latestRecruitment,
+        LocalDateTime recruitmentUpdatedAt,
         boolean hidden) {
+
+    /** 모집 변경은 목록 순서에만 반영하고 활동 확인에는 기존 정보 갱신 시각을 쓴다. */
+    public LocalDateTime lastUpdatedAt() {
+        return recruitmentUpdatedAt != null && recruitmentUpdatedAt.isAfter(infoUpdatedAt)
+                ? recruitmentUpdatedAt
+                : infoUpdatedAt;
+    }
 
     public ClubActivity activity() {
         return new ClubActivity(generation, activityStartDate, activityEndDate, infoUpdatedAt);

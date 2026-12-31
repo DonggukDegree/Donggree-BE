@@ -2,44 +2,84 @@
 # 동작 조건: DB 에 pg_stat_statements 확장 활성화 (shared_preload_libraries + CREATE EXTENSION).
 # 확장이 없으면 이 쿼리들만 실패하고 나머지 기본 지표는 정상 동작한다.
 
-# (1) 전체 집계 — 평균/최대 실행시간 (요약 패널용)
+# 연결한 DB만 집계한다. 요약에는 SQL 원문을 읽지 않는다.
 pg_stat_statements:
   query: |
     SELECT
-      (sum(total_exec_time) / nullif(sum(calls), 0)) AS mean_time_ms,
-      sum(calls)                                      AS calls,
-      max(max_exec_time)                              AS max_time_ms
-    FROM pg_stat_statements
+      coalesce(sum(total_exec_time) / nullif(sum(calls), 0), 0) AS mean_time_ms,
+      coalesce(sum(calls), 0) AS calls,
+      coalesce(max(max_exec_time), 0) AS max_time_ms
+    FROM pg_stat_statements(false)
+    WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
   master: true
   metrics:
     - mean_time_ms:
         usage: "GAUGE"
-        description: "전체 문장 평균 실행시간(ms)"
+        description: "현재 DB의 호출당 평균 실행시간(ms)"
     - calls:
         usage: "COUNTER"
-        description: "누적 쿼리 실행 횟수"
+        description: "현재 DB의 누적 쿼리 실행 횟수"
     - max_time_ms:
         usage: "GAUGE"
-        description: "단일 쿼리 최대 실행시간(ms)"
+        description: "현재 DB의 단일 쿼리 최대 실행시간(ms)"
 
-# (2) 쿼리별 Top10 — 가장 느린 쿼리 (튜닝용 테이블 패널)
+# 같은 queryid가 사용자나 호출 위치에 따라 여러 행으로 나뉜다.
+# 순위를 매기기 전에 한 행으로 합쳐 중복 라벨로 인한 수집 실패를 막는다.
 pg_stat_statements_top:
   query: |
+    WITH totals AS (
+      SELECT
+        queryid,
+        min(query COLLATE "C") AS sample_query,
+        sum(calls) AS calls,
+        sum(total_exec_time) / nullif(sum(calls), 0) AS mean_ms,
+        max(max_exec_time) AS max_ms
+      FROM pg_stat_statements
+      WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+        AND queryid IS NOT NULL
+        AND calls > 0
+        AND query NOT LIKE '%pg_stat_statements%'
+      GROUP BY queryid
+    ), classified AS (
+      -- 호출 주기나 실행 계정 대신 실제 조회 대상을 근거로 분류한다.
+      -- 정규화된 SQL에서 근거를 찾지 못하면 서비스 순위에 넣지 않는다.
+      SELECT *,
+        CASE
+          WHEN sample_query ~* '\m(pg_stat[a-z0-9_]*|pg_database|pg_settings|pg_locks|pg_replication_slots|pg_is_in_recovery|pg_current_wal_lsn|pg_last_xact_replay_timestamp|pg_postmaster_start_time|pg_database_size)\M'
+            THEN 'monitoring'
+          WHEN lower(substring(sample_query FROM '(?i)\m(?:from|join|update|into)\s+(?:public\.)?([a-z_][a-z0-9_]*)\M')) IN (
+            SELECT relname::text FROM pg_stat_user_tables
+            WHERE schemaname = 'public' AND relname <> 'flyway_schema_history'
+          ) THEN 'service'
+          ELSE 'unknown'
+        END AS workload
+      FROM totals
+    ), ranked AS (
+      SELECT *,
+        row_number() OVER (PARTITION BY workload ORDER BY mean_ms DESC, queryid) AS category_rank,
+        row_number() OVER (ORDER BY mean_ms DESC, queryid) AS overall_rank
+      FROM classified
+    )
     SELECT
-      queryid::text                                            AS queryid,
-      left(regexp_replace(query, '\s+', ' ', 'g'), 80)         AS query,
+      queryid::text AS queryid,
+      workload,
+      -- 기존 전체 상위 10건 외에 SQL 미리보기를 추가로 내보내지 않는다.
+      CASE WHEN overall_rank <= 10 THEN left(regexp_replace(sample_query, '\s+', ' ', 'g'), 80)
+           ELSE '' END AS query,
       calls,
-      mean_exec_time                                           AS mean_ms,
-      max_exec_time                                            AS max_ms
-    FROM pg_stat_statements
-    WHERE query NOT LIKE '%pg_stat_statements%'
-    ORDER BY mean_exec_time DESC
-    LIMIT 10
+      mean_ms,
+      max_ms
+    FROM ranked
+    WHERE category_rank <= 10
+    ORDER BY mean_ms DESC, queryid
   master: true
   metrics:
     - queryid:
         usage: "LABEL"
         description: "쿼리 식별자"
+    - workload:
+        usage: "LABEL"
+        description: "조회 대상 기준 분류(service, monitoring, unknown)"
     - query:
         usage: "LABEL"
         description: "쿼리 텍스트(80자 축약)"

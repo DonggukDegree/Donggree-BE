@@ -90,6 +90,7 @@ class ClubQueryServiceTest {
                 null,
                 List.of(),
                 null,
+                null,
                 hidden);
     }
 

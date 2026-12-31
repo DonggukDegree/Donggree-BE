@@ -29,3 +29,10 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+# 운영은 간편 로그인을 기본으로 제공하고 장애 시 수단별로 끌 수 있다.
+app:
+  features:
+    social-login: ${FEATURE_SOCIAL_LOGIN:true}
+    google-login: ${FEATURE_GOOGLE_LOGIN:true}
+    naver-login: ${FEATURE_NAVER_LOGIN:true}

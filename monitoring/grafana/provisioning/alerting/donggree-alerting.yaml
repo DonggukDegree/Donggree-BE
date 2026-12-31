@@ -58,7 +58,7 @@ templates:
     {{ end -}}
     {{ if len ($a.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")) }}대상: {{ template "donggree.alert.labels" $a }}
     {{ end -}}
-    시작: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04" }} · 등급: {{ $a.Labels.severity }}
+    시작: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04:05" }} / 등급: {{ $a.Labels.severity }}
 
     {{ end }}{{ end -}}
     {{ if gt (len .Alerts.Firing) 5 }}…총 {{ len .Alerts.Firing }}건 중 5건만 표시. Grafana Alerting 화면에서 전체를 확인하세요.
@@ -69,7 +69,14 @@ templates:
     {{ end -}}
     {{ range $i, $a := .Alerts.Resolved }}{{ if lt $i 5 -}}
     ✅ {{ $a.Annotations.summary }}{{ if len ($a.Labels.Remove (stringSlice "alertname" "severity" "service" "grafana_folder" "application" "job" "instance")) }} · {{ template "donggree.alert.labels" $a }}{{ end }}
-    지속: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04" }} ~ {{ ($a.EndsAt | tz "Asia/Seoul").Format "15:04" }} ({{ ($a.EndsAt.Sub $a.StartsAt).Round 1000000000 }})
+    {{/* Grafana가 정상 전환 시 StartsAt을 EndsAt과 같은 값으로 덮어쓸 수 있다. */ -}}
+    {{ if $a.EndsAt.IsZero -}}
+    복구 시각 미상 / 시작 시각은 최초 알림을 확인하세요.
+    {{ else if and (not $a.StartsAt.IsZero) ($a.StartsAt.Before $a.EndsAt) -}}
+    경보 지속: {{ ($a.StartsAt | tz "Asia/Seoul").Format "01-02 15:04:05" }} ~ {{ ($a.EndsAt | tz "Asia/Seoul").Format "01-02 15:04:05" }} ({{ $a.EndsAt.Sub $a.StartsAt }})
+    {{ else -}}
+    복구: {{ ($a.EndsAt | tz "Asia/Seoul").Format "01-02 15:04:05" }} / 시작 시각은 최초 알림을 확인하세요.
+    {{ end -}}
     {{ end }}{{ end -}}
     {{ end -}}
     {{- end }}

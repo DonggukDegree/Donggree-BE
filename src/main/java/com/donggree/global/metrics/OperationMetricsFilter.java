@@ -44,14 +44,28 @@ public class OperationMetricsFilter extends OncePerRequestFilter {
                                 ? "failure"
                                 : "success";
                 String actor = request.getAttribute(ACTOR) instanceof String value
-                                && (value.equals("student") || value.equals("admin"))
+                                && java.util.Set.of("student", "admin", "staff", "external")
+                                        .contains(value)
                         ? value
                         : "unknown";
+                String provider = request.getAttribute(OperationMetricsContext.PROVIDER) instanceof String p
+                                && java.util.Set.of("kakao", "google", "naver").contains(p)
+                        ? p
+                        : "none";
                 Timer.builder("donggree.operation")
                         .description("서버 업무 처리 횟수와 시간; 실제 사용자 수가 아님")
+                        .tag(
+                                "provider",
+                                operation(request).equals("login")
+                                        ? request.getRequestURI()
+                                                .substring(
+                                                        request.getRequestURI().lastIndexOf('/') + 1)
+                                        : provider)
                         .tags(
                                 "operation",
-                                operation(request),
+                                request.getAttribute(OperationMetricsContext.REAUTH) != null
+                                        ? "social_reauth"
+                                        : operation(request),
                                 "outcome",
                                 outcome,
                                 "code",
@@ -72,14 +86,19 @@ public class OperationMetricsFilter extends OncePerRequestFilter {
         Object code = request.getAttribute(CODE);
         if (code instanceof String value
                 && value.matches(
-                        "(?:COMMON|USER|TRANSCRIPT|GRADUATION|EMAIL)[0-9]{3}_[0-9]{1,2}|LOGIN_SUCCESS|LOGIN_FAILURE"))
+                        "(?:COMMON|USER|TRANSCRIPT|GRADUATION|EMAIL|AUTH)[0-9]{3}_[0-9]{1,2}|LOGIN_SUCCESS|LOGIN_FAILURE|MEMBER_SUSPENDED|SIGNUP_PENDING"))
             return value;
         return response.getStatus() >= 400 ? "HTTP_ERROR" : "OK";
     }
 
     static String operation(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if ("GET".equals(request.getMethod()) && "/oauth/callback/kakao".equals(path)) return "login";
+        if (request.getAttribute(OperationMetricsContext.SOCIAL_OPERATION) instanceof String name
+                && java.util.Set.of("signup_pending", "social_link", "social_unlink")
+                        .contains(name)) return name;
+        if ("GET".equals(request.getMethod()) && path.matches("/oauth/callback/(kakao|google|naver)")) return "login";
+        if ("POST".equals(request.getMethod()) && "/auth/social/signup".equals(path)) return "social_signup";
+        if ("POST".equals(request.getMethod()) && "/auth/social/confirm".equals(path)) return "social_confirm";
         if ("PUT".equals(request.getMethod()) && "/api/users/me/reports".equals(path)) return "pdf_upload";
         if ("GET".equals(request.getMethod()) && "/api/reports/summary".equals(path)) return "report_summary";
         if ("POST".equals(request.getMethod()) && "/api/users/me/school-email-verification/codes".equals(path))

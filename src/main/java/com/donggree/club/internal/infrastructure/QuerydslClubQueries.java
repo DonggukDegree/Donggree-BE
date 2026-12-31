@@ -7,6 +7,7 @@ import com.donggree.club.internal.application.readmodel.ClubRecruitmentReadModel
 import com.donggree.club.internal.domain.ClubImage;
 import com.donggree.club.internal.domain.ClubRecruitment;
 import com.donggree.club.internal.domain.QClub;
+import com.donggree.club.internal.domain.QClubFavorite;
 import com.donggree.club.internal.domain.QClubImage;
 import com.donggree.club.internal.domain.QClubRecruitment;
 import com.donggree.club.internal.domain.enums.ClubField;
@@ -14,6 +15,7 @@ import com.querydsl.core.types.dsl.EnumPath;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +38,7 @@ public class QuerydslClubQueries implements ClubQueries {
     @Override
     public List<ClubListRow> findListRows() {
         Map<Long, List<ClubField>> fields = findFields();
-        Map<Long, ClubRecruitmentReadModel> recruitments = findLatestRecruitments();
+        Map<Long, ClubRecruitment> recruitments = findLatestRecruitments();
         Map<Long, List<String>> images = findImageUrls();
         return queryFactory
                 .select(
@@ -55,22 +57,40 @@ public class QuerydslClubQueries implements ClubQueries {
                 .orderBy(CLUB.id.asc())
                 .fetch()
                 .stream()
-                .map(row -> new ClubListRow(
-                        row.get(CLUB.id),
-                        row.get(CLUB.name),
-                        row.get(CLUB.affiliation),
-                        fields.getOrDefault(row.get(CLUB.id), List.of()),
-                        row.get(CLUB.registration),
-                        row.get(CLUB.generation),
-                        row.get(CLUB.activityStartDate),
-                        row.get(CLUB.activityEndDate),
-                        row.get(CLUB.infoUpdatedAt),
-                        row.get(CLUB.totalMemberCount),
-                        row.get(CLUB.foundedDate),
-                        images.getOrDefault(row.get(CLUB.id), List.of()),
-                        recruitments.get(row.get(CLUB.id)),
-                        row.get(CLUB.hiddenAt) != null))
+                .map(row -> {
+                    ClubRecruitment latest = recruitments.get(row.get(CLUB.id));
+                    return new ClubListRow(
+                            row.get(CLUB.id),
+                            row.get(CLUB.name),
+                            row.get(CLUB.affiliation),
+                            fields.getOrDefault(row.get(CLUB.id), List.of()),
+                            row.get(CLUB.registration),
+                            row.get(CLUB.generation),
+                            row.get(CLUB.activityStartDate),
+                            row.get(CLUB.activityEndDate),
+                            row.get(CLUB.infoUpdatedAt),
+                            row.get(CLUB.totalMemberCount),
+                            row.get(CLUB.foundedDate),
+                            images.getOrDefault(row.get(CLUB.id), List.of()),
+                            latest == null ? null : ClubRecruitmentReadModel.from(latest),
+                            latest == null
+                                    ? null
+                                    : latest.getUpdatedAt()
+                                            .atZone(ZoneId.systemDefault())
+                                            .withZoneSameInstant(ZoneId.of("Asia/Seoul"))
+                                            .toLocalDateTime(),
+                            row.get(CLUB.hiddenAt) != null);
+                })
                 .toList();
+    }
+
+    @Override
+    public Map<Long, Long> findFavoriteCounts() {
+        QClubFavorite favorite = QClubFavorite.clubFavorite;
+        var clubId = favorite.key.clubId;
+        var count = clubId.count();
+        return queryFactory.select(clubId, count).from(favorite).groupBy(clubId).fetch().stream()
+                .collect(Collectors.toMap(row -> row.get(clubId), row -> row.get(count)));
     }
 
     // 동아리별 활동 분야(enum 순서).
@@ -98,7 +118,7 @@ public class QuerydslClubQueries implements ClubQueries {
                         Collectors.mapping(imageUrls::of, Collectors.toList())));
     }
 
-    private Map<Long, ClubRecruitmentReadModel> findLatestRecruitments() {
+    private Map<Long, ClubRecruitment> findLatestRecruitments() {
         QClubRecruitment sub = new QClubRecruitment("sub");
         return queryFactory
                 .selectFrom(RECRUITMENT)
@@ -106,6 +126,6 @@ public class QuerydslClubQueries implements ClubQueries {
                         JPAExpressions.select(sub.id.max()).from(sub).groupBy(sub.clubId)))
                 .fetch()
                 .stream()
-                .collect(Collectors.toMap(ClubRecruitment::getClubId, ClubRecruitmentReadModel::from));
+                .collect(Collectors.toMap(ClubRecruitment::getClubId, recruitment -> recruitment));
     }
 }

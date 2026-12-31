@@ -15,17 +15,22 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("select m from Member m where m.id = :id")
     Optional<Member> findByIdForUpdate(@Param("id") Long id);
 
+    // 가입 안내 전용이다. 학번과 이름 일치는 계정 소유권을 증명하지 않는다.
+    boolean existsByStudentIdAndNameAndOnboardedAtIsNotNull(String studentId, String name);
+
     boolean existsBySchoolEmailAndIdNot(String schoolEmail, Long id);
 
     Optional<Member> findByOauthId(String oauthId);
 
+    @Modifying
+    @Query(
+            value = "UPDATE member SET oauth_id = NULL WHERE deleted_at IS NOT NULL AND oauth_id=:subject",
+            nativeQuery = true)
+    int releaseRetiredKakao(@Param("subject") String subject);
+
     /** 이 학번으로 PDF 본인 인증을 마친 다른 회원이 있는지. 인증 전 회원의 학번은 본인 것인지 알 수 없어 세지 않는다. */
     boolean existsByStudentIdAndIdentityVerifiedTrueAndIdNot(String studentId, Long id);
 
-    /**
-     * @SQLRestriction을 우회하여 탈퇴 회원을 포함한 전체 회원 중 oauthId로 조회한다.
-     * OAuth 재로그인 시 탈퇴 회원의 재활성화 여부를 판단하기 위해 사용한다.
-     */
     /** 정지 확인용. 요청마다 불리므로 정지 종료 시각만 읽는다(탈퇴 회원은 조회되지 않음). */
     @Query("select m.suspendedUntil from Member m where m.id = :id")
     Optional<java.time.LocalDateTime> findSuspendedUntilById(@Param("id") Long id);
