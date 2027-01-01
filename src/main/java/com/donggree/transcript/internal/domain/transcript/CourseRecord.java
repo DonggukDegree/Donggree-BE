@@ -84,6 +84,18 @@ public class CourseRecord {
             int credits,
             Grade grade,
             boolean retake) {
+        apply(semester, courseTypeName, areaName, courseCode, courseName, credits, grade, retake);
+    }
+
+    private void apply(
+            String semester,
+            String courseTypeName,
+            String areaName,
+            String courseCode,
+            String courseName,
+            int credits,
+            Grade grade,
+            boolean retake) {
         if (semester == null) {
             throw new IllegalArgumentException("semester must not be null");
         }
@@ -118,6 +130,23 @@ public class CourseRecord {
         return new CourseRecord(semester, courseTypeName, areaName, courseCode, courseName, credits, grade, retake);
     }
 
+    /** 같은 수강 기록의 학수번호를 고쳐도 원래 학과에서의 분류는 남긴다. */
+    void edit(CourseRecordData data, boolean departmentChanged) {
+        String nextArea = data.areaName();
+        if (departmentChanged) {
+            nextArea = inheritClassification(this, data.courseTypeName(), nextArea);
+        }
+        apply(
+                data.semester(),
+                data.courseTypeName(),
+                nextArea,
+                data.courseCode(),
+                data.courseName(),
+                data.credits(),
+                data.grade(),
+                data.retake());
+    }
+
     void assignTranscript(Transcript transcript) {
         this.transcript = transcript;
     }
@@ -145,13 +174,18 @@ public class CourseRecord {
      * 다시 전공으로 고르면서 영역을 그대로 뒀다면 영역별 전공 학점을 셀 수 있게 원래 영역을 되살린다.
      */
     void inheritOriginal(CourseRecord previous) {
+        areaName = inheritClassification(previous, courseTypeName, areaName);
+    }
+
+    private String inheritClassification(CourseRecord previous, String nextType, String nextArea) {
         boolean previouslyChanged = previous.originalCourseTypeName != null;
-        if (!previouslyChanged && Objects.equals(previous.courseTypeName, courseTypeName)) return;
+        if (!previouslyChanged && Objects.equals(previous.courseTypeName, nextType)) return nextArea;
         originalCourseTypeName = previous.getUnchangedCourseTypeName();
         originalAreaName = previouslyChanged ? previous.originalAreaName : previous.areaName;
-        if (previouslyChanged && FREE_ELECTIVE_AREA.equals(areaName) && !GENERAL_ELECTIVE_TYPE.equals(courseTypeName)) {
-            areaName = originalAreaName;
+        if (previouslyChanged && FREE_ELECTIVE_AREA.equals(nextArea) && !GENERAL_ELECTIVE_TYPE.equals(nextType)) {
+            return originalAreaName;
         }
+        return nextArea;
     }
 
     /** 졸업 요건 기준 학과를 바꾸기 전의 이수구분. 바뀐 적이 없으면 지금 이수구분이다. */

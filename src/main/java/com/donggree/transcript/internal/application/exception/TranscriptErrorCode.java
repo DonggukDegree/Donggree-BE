@@ -23,6 +23,8 @@ public enum TranscriptErrorCode implements BaseErrorCode {
 
     PDF_FILE_REQUIRED(HttpStatus.BAD_REQUEST, "TRANSCRIPT400_5", "성적표 PDF 파일이 필요합니다."),
 
+    INVALID_RECORD_SELECTION(HttpStatus.BAD_REQUEST, "TRANSCRIPT400_7", "수강 기록이 일치하지 않아요. 새로고침 후 다시 확인해 주세요."),
+
     REPORT_DEPARTMENT_NOT_AVAILABLE(HttpStatus.BAD_REQUEST, "TRANSCRIPT400_6", "선택할 수 없는 학과입니다."),
     ;
 

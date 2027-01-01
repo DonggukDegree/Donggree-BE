@@ -20,19 +20,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 class TranscriptLookupServiceImplTest {
 
     private final TranscriptRepository repository = mock(TranscriptRepository.class);
-    private final TranscriptLookupServiceImpl service =
-            new TranscriptLookupServiceImpl(repository, new TranscriptViewMapper(new ObjectMapper()));
+    private final TranscriptLookupServiceImpl service = new TranscriptLookupServiceImpl(
+            repository, new TranscriptViewMapper(new ObjectMapper()), mock(TranscriptViewQueries.class));
 
     @Test
     void 저장된_복수1_합격_결과를_주전공과_분리해서_전달한다() {
         Transcript transcript = givenTranscript("{\"meta\":{\"복수1졸업논문심사\":\"합격\"}}");
         given(transcript.isThesisStatus()).willReturn(false);
 
-        var view = service.findByMemberId(1L).orElseThrow();
+        var view = service.findById(1L).orElseThrow();
 
         assertThat(view.thesisStatus()).isFalse();
         assertThat(view.dualMajor1ThesisStatus()).isTrue();
-        assertThat(service.findById(1L).orElseThrow().dualMajor1ThesisStatus()).isTrue();
     }
 
     @ParameterizedTest
@@ -50,7 +49,7 @@ class TranscriptLookupServiceImplTest {
         Transcript transcript = givenTranscript(rawData);
         given(transcript.isThesisStatus()).willReturn(true);
 
-        var view = service.findByMemberId(1L).orElseThrow();
+        var view = service.findById(1L).orElseThrow();
 
         assertThat(view.thesisStatus()).isTrue();
         assertThat(view.dualMajor1ThesisStatus()).isFalse();
@@ -60,7 +59,6 @@ class TranscriptLookupServiceImplTest {
         Transcript transcript = mock(Transcript.class);
         given(transcript.getDualMajor1Id()).willReturn(200L);
         given(transcript.getRawData()).willReturn(rawData);
-        given(repository.findWithCourseRecordsByMemberId(1L)).willReturn(Optional.of(transcript));
         given(repository.findWithCourseRecordsById(1L)).willReturn(Optional.of(transcript));
         return transcript;
     }
@@ -70,7 +68,7 @@ class TranscriptLookupServiceImplTest {
         Transcript transcript = givenTranscript("{\"meta\":{\"복수1\":\"컴퓨터공학전공\"}}");
         given(transcript.getDualMajor1Id()).willReturn(null);
 
-        var view = service.findByMemberId(1L).orElseThrow();
+        var view = service.findById(1L).orElseThrow();
 
         assertThat(view.dualMajor1Id()).isNull();
         assertThat(view.dualMajorDeclared()).isTrue();
@@ -81,7 +79,7 @@ class TranscriptLookupServiceImplTest {
     void 학과가_정상_연결된_복수전공은_미해결_전공이_아니다() {
         givenTranscript("{\"meta\":{\"복수1\":\"컴퓨터공학전공\"}}");
 
-        var view = service.findByMemberId(1L).orElseThrow();
+        var view = service.findById(1L).orElseThrow();
 
         assertThat(view.dualMajorDeclared()).isTrue();
         assertThat(view.unresolvedAdditionalMajor()).isFalse();
@@ -93,7 +91,7 @@ class TranscriptLookupServiceImplTest {
         given(transcript.getDualMajor1Id()).willReturn(null);
         given(transcript.getSubMajor1Id()).willReturn(null);
 
-        var view = service.findByMemberId(1L).orElseThrow();
+        var view = service.findById(1L).orElseThrow();
 
         assertThat(view.dualMajorDeclared()).isFalse();
         assertThat(view.unresolvedAdditionalMajor()).isTrue();
@@ -106,7 +104,7 @@ class TranscriptLookupServiceImplTest {
         CourseRecord failed = givenCourseRecord(Grade.F);
         given(transcript.getCourseRecords()).willReturn(List.of(passed, failed));
 
-        var view = service.findByMemberId(1L).orElseThrow();
+        var view = service.findById(1L).orElseThrow();
 
         assertThat(view.courseRecords())
                 .extracting(CourseRecordView::grade, CourseRecordView::passed)
