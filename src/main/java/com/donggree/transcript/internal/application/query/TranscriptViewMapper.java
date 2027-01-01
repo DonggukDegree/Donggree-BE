@@ -4,6 +4,7 @@ import com.donggree.global.logging.RequestDiagnostics;
 import com.donggree.transcript.CourseRecordView;
 import com.donggree.transcript.TranscriptView;
 import com.donggree.transcript.internal.application.command.ParsedCourse;
+import com.donggree.transcript.internal.application.readmodel.TranscriptSnapshot;
 import com.donggree.transcript.internal.domain.enums.Grade;
 import com.donggree.transcript.internal.domain.transcript.CourseRecord;
 import com.donggree.transcript.internal.domain.transcript.GpaCalculator;
@@ -25,34 +26,65 @@ public class TranscriptViewMapper {
     private final ObjectMapper objectMapper;
 
     public TranscriptView toView(Transcript t) {
-        JsonNode meta = readMeta(t.getId(), t.getRawData());
-        List<CourseRecordView> records =
-                t.getCourseRecords().stream().map(this::toCourseRecordView).toList();
+        return toView(new TranscriptSnapshot(
+                new TranscriptSnapshot.Header(
+                        t.getId(),
+                        t.getMemberId(),
+                        t.getEffectiveDepartmentId(),
+                        t.getDualMajor1Id(),
+                        t.getDualMajor2Id(),
+                        t.getSubMajor1Id(),
+                        t.getSubMajor2Id(),
+                        t.getAdmissionYear(),
+                        t.getStudentType(),
+                        t.isEffectiveEngineeringCertified(),
+                        t.getTotalCredits(),
+                        t.getGpa(),
+                        t.getEnglishLevel(),
+                        t.isEnglishCourseTarget(),
+                        t.getCompletedEnglishResult(),
+                        t.getEnglishPassResult(),
+                        t.isThesisStatus(),
+                        t.isTransfer(),
+                        t.getTeachingAptitudeCount(),
+                        t.getRawData()),
+                t.getCourseRecords().stream().map(this::toCourseRecordView).toList()));
+    }
+
+    public TranscriptView toView(TranscriptSnapshot snapshot) {
+        var t = snapshot.header();
+        JsonNode meta = readMeta(t.id(), t.metadata());
+        BigDecimal majorGpa = GpaCalculator.calculate(
+                snapshot.courses().stream()
+                        .filter(c -> Transcript.isFirstMajor(c.courseTypeName()))
+                        .toList(),
+                CourseRecordView::credits,
+                c -> Grade.fromValue(c.grade()));
         return new TranscriptView(
-                t.getId(),
-                t.getMemberId(),
-                t.getEffectiveDepartmentId(),
-                t.getDualMajor1Id(),
-                t.getDualMajor2Id(),
-                t.getSubMajor1Id(),
-                t.getSubMajor2Id(),
-                t.getAdmissionYear(),
-                t.getStudentType(),
-                t.isEffectiveEngineeringCertified(),
-                t.getTotalCredits(),
-                t.getGpa(),
-                t.getEnglishLevel(),
-                t.isEnglishCourseTarget(),
-                t.getCompletedEnglishResult(),
-                t.getEnglishPassResult(),
-                t.isThesisStatus(),
-                readDualMajor1ThesisStatus(t.getDualMajor1Id(), meta),
-                t.isTransfer(),
+                t.id(),
+                t.memberId(),
+                t.departmentId(),
+                t.dualMajor1Id(),
+                t.dualMajor2Id(),
+                t.subMajor1Id(),
+                t.subMajor2Id(),
+                t.admissionYear(),
+                t.studentType(),
+                t.engineeringCertified(),
+                t.totalCredits(),
+                t.gpa(),
+                t.englishLevel(),
+                t.englishCourseTarget(),
+                t.completedEnglishResult(),
+                t.englishPassResult(),
+                t.thesisStatus(),
+                readDualMajor1ThesisStatus(t.dualMajor1Id(), meta),
+                t.transfer(),
                 hasName(meta, "복수1") || hasName(meta, "복수2"),
-                unresolved(meta, t.getDualMajor1Id(), t.getDualMajor2Id(), t.getSubMajor1Id(), t.getSubMajor2Id()),
-                records,
-                t.calculateMajorGpa(),
-                t.getTeachingAptitudeCount(),
+                unresolved(meta, t.dualMajor1Id(), t.dualMajor2Id(), t.subMajor1Id(), t.subMajor2Id()),
+                snapshot.courses(),
+                majorGpa,
+                t.teachingAptitudeCount(),
                 parseInteger(meta, "교직총학점"),
                 parseDecimal(meta, "교직평점"));
     }

@@ -266,7 +266,7 @@ public class Transcript extends BaseEntity {
     }
 
     // 이수구분이 없는 과목도 있다. Set.of는 null을 물으면 예외를 던진다.
-    private static boolean isFirstMajor(String courseTypeName) {
+    public static boolean isFirstMajor(String courseTypeName) {
         return courseTypeName != null && FIRST_MAJOR_TYPES.contains(courseTypeName);
     }
 
