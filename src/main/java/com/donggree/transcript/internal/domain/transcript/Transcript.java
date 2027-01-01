@@ -20,6 +20,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -224,6 +226,40 @@ public class Transcript extends BaseEntity {
         }
         recalculateCreditsAndGpa();
     }
+
+    /** 기존 ID가 유지 또는 삭제 목록에 한 번씩 있는지 먼저 확인한다. 누락을 삭제로 해석하지 않는다. */
+    public void editCourseRecords(List<CourseRecordEdit> edits, List<Long> deletedRecordIds) {
+        var existing = new HashMap<Long, CourseRecord>();
+        for (CourseRecord record : courseRecords) existing.put(record.getId(), record);
+        var deleted = new HashSet<>(deletedRecordIds);
+        var accounted = new HashSet<>(deleted);
+        if (edits.isEmpty() || deleted.size() != deletedRecordIds.size()) throw new InvalidRecordSelection();
+        for (CourseRecordEdit edit : edits) {
+            if (edit.recordId() != null && !accounted.add(edit.recordId())) throw new InvalidRecordSelection();
+        }
+        if (!accounted.equals(existing.keySet())) throw new InvalidRecordSelection();
+
+        courseRecords.removeIf(record -> deleted.contains(record.getId()));
+        for (CourseRecordEdit edit : edits) {
+            var data = edit.data();
+            if (edit.recordId() == null) {
+                addCourseRecord(
+                        data.semester(),
+                        data.courseTypeName(),
+                        data.areaName(),
+                        data.courseCode(),
+                        data.courseName(),
+                        data.credits(),
+                        data.grade(),
+                        data.retake());
+            } else {
+                existing.get(edit.recordId()).edit(data, reportDepartmentId != null);
+            }
+        }
+        recalculateCreditsAndGpa();
+    }
+
+    public static final class InvalidRecordSelection extends RuntimeException {}
 
     /** 같은 학기의 같은 학수번호를 같은 수강 기록으로 보고 한 번씩만 잇는다. */
     private static void inheritOriginal(CourseRecord added, List<CourseRecord> previousRecords) {

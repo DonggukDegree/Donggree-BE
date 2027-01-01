@@ -399,7 +399,8 @@ class TranscriptControllerTest extends RestDocsSupport {
         mockMvc.perform(patch("/api/users/me/reports")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CourseRecordUpdateRequest(
-                                List.of(new CourseItem("2024-1", "전공", null, "GEN0000", "영점학점과목", 0, "P", false))))))
+                                List.of(new CourseItem(null, "2024-1", "전공", null, "GEN0000", "영점학점과목", 0, "P", false)),
+                                List.of()))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("USER403_2"));
 
@@ -518,9 +519,11 @@ class TranscriptControllerTest extends RestDocsSupport {
         authenticate(memberId);
 
         // 3학점 A+ 3과목 + 3학점 B+ 2과목 = 총 15학점, GPA 4.10 (재계산 결과를 서비스가 반환한다고 가정)
-        CourseRecordUpdateRequest request = new CourseRecordUpdateRequest(List.of(
-                new CourseItem("2024-1", "전공", "전공필수", "CSE2101", "자료구조", 3, "A+", false),
-                new CourseItem("2024-1", "전공", "전공필수", "CSE2102", "알고리즘", 3, "B+", false)));
+        CourseRecordUpdateRequest request = new CourseRecordUpdateRequest(
+                List.of(
+                        new CourseItem(10L, "2024-1", "전공", "전공필수", "CSE2101", "자료구조", 3, "A+", false),
+                        new CourseItem(null, "2024-1", "전공", "전공필수", "CSE2102", "알고리즘", 3, "B+", false)),
+                List.of(9L));
 
         TranscriptUpdateResult result = new TranscriptUpdateResult(
                 15,
@@ -530,7 +533,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                         List.of(
                                 new RawCourseRecord(10L, "CSE2101", "자료구조", 3, "전공필수", "전공", null, "A+", false),
                                 new RawCourseRecord(11L, "CSE2102", "알고리즘", 3, "전공필수", "전공", null, "B+", false)))));
-        given(transcriptCommandService.replaceCourseRecords(any(), any())).willReturn(result);
+        given(transcriptCommandService.updateCourseRecords(eq(memberId), eq(request.toCommand())))
+                .willReturn(result);
 
         mockMvc.perform(patch("/api/users/me/reports")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -543,7 +547,11 @@ class TranscriptControllerTest extends RestDocsSupport {
                 .andDo(document(
                         "transcript-update-course-records",
                         requestFields(
-                                fieldWithPath("courses").description("변경 후의 전체 수강 이력 목록 (이 목록으로 기존 이력을 통째 치환)"),
+                                fieldWithPath("courses").description("변경 후의 전체 수강 이력 목록"),
+                                fieldWithPath("courses[].recordId").optional().description("기존 수강 기록 번호. 새 과목은 생략"),
+                                fieldWithPath("deletedRecordIds")
+                                        .optional()
+                                        .description("삭제할 수강 기록 번호. 삭제가 없어도 빈 배열 전송. 이전 화면만 생략"),
                                 fieldWithPath("courses[].semester").description("학기 (예: 2024-1, 2024-여름)"),
                                 fieldWithPath("courses[].courseType")
                                         .description("이수 구분 — PDF 원시 문자열 그대로 입력 (예: 전공, 공교, 일교, 학기)"),
@@ -562,7 +570,8 @@ class TranscriptControllerTest extends RestDocsSupport {
                                 fieldWithPath("result.gpa")
                                         .description("재계산된 평점 평균 (Σ(등급 평점 × 학점) ÷ 평점 계산용 학점. P·NP는 계산 제외, F는 분모 포함)"),
                                 fieldWithPath("result.courses[].semester").description("학기 (학기 오름차순 그룹)"),
-                                fieldWithPath("result.courses[].records[].id").description("수강 이력 ID (치환 후 새로 부여됨)"),
+                                fieldWithPath("result.courses[].records[].id")
+                                        .description("수강 이력 ID (변경분 저장 시 기존 번호 유지)"),
                                 fieldWithPath("result.courses[].records[].courseCode")
                                         .description("과목 코드"),
                                 fieldWithPath("result.courses[].records[].courseName")
@@ -589,8 +598,12 @@ class TranscriptControllerTest extends RestDocsSupport {
         Long memberId = 1L;
         authenticate(memberId);
 
-        CourseRecordUpdateRequest request = new CourseRecordUpdateRequest(
-                List.of(new CourseItem("2024-1", "전공", null, "GEN0000", "영점학점과목", 0, "P", false)));
+        // ID와 삭제 목록이 없는 기존 화면의 실제 요청 형식을 유지한다.
+        String legacy =
+                """
+                {"courses":[{"semester":"2024-1","courseType":"전공","courseCode":"GEN0000",
+                  "courseName":"영점학점과목","credits":0,"grade":"P","retake":false}]}
+                """;
 
         TranscriptUpdateResult result = new TranscriptUpdateResult(
                 0,
@@ -598,13 +611,17 @@ class TranscriptControllerTest extends RestDocsSupport {
                 List.of(new RawSemesterGroup(
                         "2024-1",
                         List.of(new RawCourseRecord(10L, "GEN0000", "영점학점과목", 0, null, "전공", null, "P", false)))));
-        given(transcriptCommandService.replaceCourseRecords(any(), any())).willReturn(result);
+        given(transcriptCommandService.updateCourseRecords(
+                        eq(memberId),
+                        org.mockito.ArgumentMatchers.argThat(c -> c.deletedRecordIds() == null
+                                && c.courses().getFirst().recordId() == null)))
+                .willReturn(result);
 
         mockMvc.perform(patch("/api/users/me/reports")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(legacy))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.isSuccess").value(true));
+                .andExpect(jsonPath("$.result.totalCredits").value(0));
     }
 
     @Test
@@ -613,7 +630,7 @@ class TranscriptControllerTest extends RestDocsSupport {
         authenticate(memberId);
 
         CourseRecordUpdateRequest request = new CourseRecordUpdateRequest(
-                List.of(new CourseItem("2024-1", "전공", "전공필수", "CSE2101", "자료구조", -1, "B+", false)));
+                List.of(new CourseItem(null, "2024-1", "전공", "전공필수", "CSE2101", "자료구조", -1, "B+", false)), List.of());
 
         mockMvc.perform(patch("/api/users/me/reports")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -630,7 +647,7 @@ class TranscriptControllerTest extends RestDocsSupport {
 
         // credits 필드를 아예 누락한 요청 (Integer + @NotNull로 0 기본값 통과를 방지)
         CourseRecordUpdateRequest request = new CourseRecordUpdateRequest(
-                List.of(new CourseItem("2024-1", "전공", "전공필수", "CSE2101", "자료구조", null, "B+", false)));
+                List.of(new CourseItem(null, "2024-1", "전공", "전공필수", "CSE2101", "자료구조", null, "B+", false)), List.of());
 
         mockMvc.perform(patch("/api/users/me/reports")
                         .contentType(MediaType.APPLICATION_JSON)
