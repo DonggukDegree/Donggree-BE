@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.then;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.global.config.JpaAuditingConfig;
 import com.donggree.transcript.internal.application.command.CourseRecordCreateCommand;
+import com.donggree.transcript.internal.application.command.CourseRecordUpdateCommand;
 import com.donggree.transcript.internal.application.command.ParsedCourse;
 import com.donggree.transcript.internal.application.command.ParsedTranscriptData;
 import com.donggree.transcript.internal.application.exception.TranscriptErrorCode;
@@ -14,6 +15,8 @@ import com.donggree.transcript.internal.application.pdf.TranscriptPdfReader;
 import com.donggree.transcript.internal.application.query.TranscriptQueryService;
 import com.donggree.transcript.internal.application.query.TranscriptViewMapper;
 import com.donggree.transcript.internal.domain.enums.Grade;
+import com.donggree.transcript.internal.domain.transcript.CourseRecordData;
+import com.donggree.transcript.internal.domain.transcript.CourseRecordEdit;
 import com.donggree.transcript.internal.domain.transcript.TranscriptRepository;
 import com.donggree.transcript.internal.infrastructure.PdfTextExtractor;
 import com.donggree.transcript.internal.infrastructure.PdfTranscriptTextParser;
@@ -109,7 +112,13 @@ class UnresolvedDepartmentTranscriptIntegrationTest {
                 failed.credits(),
                 Grade.F,
                 failed.retake());
-        var updated = commandService.replaceCourseRecords(8L, List.of(courses.getFirst(), changed));
+        var updated = commandService.updateCourseRecords(
+                8L,
+                new CourseRecordUpdateCommand(
+                        List.of(
+                                edit(stored.getCourseRecords().getFirst().getId(), courses.getFirst()),
+                                edit(stored.getCourseRecords().getLast().getId(), changed)),
+                        List.of()));
         assertThat(updated.totalCredits()).isEqualTo(1);
         assertThat(updated.gpa()).isEqualByComparingTo("2.00");
         entityManager.clear();
@@ -162,13 +171,33 @@ class UnresolvedDepartmentTranscriptIntegrationTest {
                         .isEqualTo(TranscriptErrorCode.TRANSCRIPT_NOT_FOUND));
         then(memberIdentityService).should().verifyIdentityIfMatch(7L, "2023123456", "홍길동");
 
-        commandService.replaceCourseRecords(
-                7L, List.of(new CourseRecordCreateCommand("2023-1", "전공", "기초", "CSE1", "과목", 3, Grade.B_ZERO, false)));
+        commandService.updateCourseRecords(
+                7L,
+                new CourseRecordUpdateCommand(
+                        List.of(edit(
+                                null,
+                                new CourseRecordCreateCommand(
+                                        "2023-1", "전공", "기초", "CSE1", "과목", 3, Grade.B_ZERO, false))),
+                        null));
         entityManager.clear();
 
         assertThat(queryService.getTranscriptRawReport(7L).meta().majorGpa()).isEqualByComparingTo("3.00");
         assertThat(json(repository.findByMemberId(7L).orElseThrow().getRawData()))
                 .isEqualTo(json(rawData));
+    }
+
+    private static CourseRecordEdit edit(Long id, CourseRecordCreateCommand c) {
+        return new CourseRecordEdit(
+                id,
+                new CourseRecordData(
+                        c.semester(),
+                        c.courseTypeName(),
+                        c.areaName(),
+                        c.courseCode(),
+                        c.courseName(),
+                        c.credits(),
+                        c.grade(),
+                        c.retake()));
     }
 
     // raw_data는 jsonb라 PostgreSQL이 키 순서·공백을 정규화해 돌려준다. 문자열이 아니라 JSON 값으로 비교한다.

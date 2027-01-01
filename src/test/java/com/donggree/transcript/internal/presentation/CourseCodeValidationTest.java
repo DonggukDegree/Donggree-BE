@@ -27,6 +27,6 @@ class CourseCodeValidationTest {
     }
 
     private CourseItem item(String code) {
-        return new CourseItem("2026-1", "일교", null, code, "과목", 0, "P", false);
+        return new CourseItem(null, "2026-1", "일교", null, code, "과목", 0, "P", false);
     }
 }

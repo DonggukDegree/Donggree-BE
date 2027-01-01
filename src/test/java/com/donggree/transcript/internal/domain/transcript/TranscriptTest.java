@@ -773,4 +773,28 @@ class TranscriptTest {
                 null,
                 false));
     }
+
+    @Test
+    void 학수번호를_고쳐도_원래_학과의_이수구분과_영역을_복원한다() {
+        var transcript = createFullTranscript();
+        var row = transcript.addCourseRecord("2024-1", "전공", "기초", "CSE1", "자료구조", 3, Grade.B_ZERO, false);
+        transcript.changeReportDepartment(200L, StudentTrack.ADVANCED);
+        row.edit(data("2024-1", "CSE2", "일교", "자선"), true);
+        assertThat(row.getCourseTypeName()).isEqualTo("일교");
+        transcript.restoreDepartment();
+        assertThat(row.getCourseCode()).isEqualTo("CSE2");
+        assertThat(row.getCourseTypeName()).isEqualTo("전공");
+        assertThat(row.getAreaName()).isEqualTo("기초");
+    }
+
+    @Test
+    void 제1전공으로_다시_고를_때_원래_영역을_살린다() {
+        var transcript = createFullTranscript();
+        var row = transcript.addCourseRecord("2024-1", "전필", "기초", "CSE1", "자료구조", 3, Grade.B_ZERO, false);
+        transcript.changeReportDepartment(200L, StudentTrack.ADVANCED);
+        row.edit(data("2024-1", "CSE1", "전공", "자선"), true);
+        assertThat(row.getAreaName()).isEqualTo("기초");
+        transcript.restoreDepartment();
+        assertThat(row.getCourseTypeName()).isEqualTo("전필");
+    }
 }

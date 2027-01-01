@@ -58,15 +58,14 @@ public interface TranscriptApi {
 
     @Operation(
             summary = "사용자 학업 정보 수정",
-            description = "변경 후의 전체 수강 이력 목록을 받아 기존 이력을 통째 치환한다. "
-                    + "목록에 없는 기존 이력은 삭제, 새 항목은 추가되어 수정·삭제·추가를 한 번에 반영한다. "
-                    + "치환 후 총취득학점과 평점 평균(GPA)을 재계산하여 전체 수강 이력과 함께 반환한다. "
+            description = "최종 과목 목록에 기존 recordId를 포함하고 삭제할 ID는 deletedRecordIds에 보낸다. 삭제가 없으면 빈 배열을 보낸다. "
+                    + "두 필드가 없는 이전 요청은 전체 교체한다. 학점과 평점을 재계산해 전체 수강 기록과 함께 반환한다. "
                     + "메타 정보는 수정할 수 없다. 성적표가 없으면 404를 반환한다.")
     @ApiResponses({
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "수강 이력 수정 성공"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
                 responseCode = "400",
-                description = "유효하지 않은 이수구분 또는 성적 값"),
+                description = "유효하지 않은 수강 기록 ID 또는 과목 정보"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "성적표 없음")
     })
     ApiResponse<CourseRecordUpdateResponse> updateCourseRecords(

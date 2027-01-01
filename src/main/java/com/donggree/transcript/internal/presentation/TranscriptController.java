@@ -158,25 +158,7 @@ public class TranscriptController implements TranscriptApi {
     public ApiResponse<CourseRecordUpdateResponse> updateCourseRecords(
             @LoginMemberId Long memberId, @Valid @RequestBody CourseRecordUpdateRequest request) {
         userLookupService.requireDonggukStudent(memberId);
-        List<CourseRecordCreateCommand> courses = request.courses().stream()
-                .map(item -> {
-                    try {
-                        return new CourseRecordCreateCommand(
-                                item.semester(),
-                                item.courseType(),
-                                (item.areaName() == null || item.areaName().isBlank()) ? null : item.areaName(),
-                                item.courseCode(),
-                                item.courseName(),
-                                item.credits(),
-                                Grade.fromValue(item.grade()),
-                                item.retake());
-                    } catch (IllegalArgumentException e) {
-                        throw new GeneralException(TranscriptErrorCode.INVALID_COURSE_DATA, e, "course_validation");
-                    }
-                })
-                .toList();
-
-        TranscriptUpdateResult result = transcriptCommandService.replaceCourseRecords(memberId, courses);
+        TranscriptUpdateResult result = transcriptCommandService.updateCourseRecords(memberId, request.toCommand());
 
         List<SemesterCourses> updatedCourses = result.semesterGroups().stream()
                 .map(g -> new SemesterCourses(g.semester(), TranscriptReportAssembler.toCourseRecords(g)))

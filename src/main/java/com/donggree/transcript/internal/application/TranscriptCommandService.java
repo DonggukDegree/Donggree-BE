@@ -4,6 +4,7 @@ import com.donggree.curriculum.StudentTrack;
 import com.donggree.global.apiPayload.exception.GeneralException;
 import com.donggree.transcript.event.ReportDepartmentChangedEvent;
 import com.donggree.transcript.internal.application.command.CourseRecordCreateCommand;
+import com.donggree.transcript.internal.application.command.CourseRecordUpdateCommand;
 import com.donggree.transcript.internal.application.command.ParsedTranscriptData;
 import com.donggree.transcript.internal.application.command.TranscriptCreateResult;
 import com.donggree.transcript.internal.application.command.TranscriptParseResult;
@@ -11,7 +12,7 @@ import com.donggree.transcript.internal.application.command.TranscriptUpdateResu
 import com.donggree.transcript.internal.application.exception.TranscriptErrorCode;
 import com.donggree.transcript.internal.application.pdf.TranscriptPdfReader;
 import com.donggree.transcript.internal.application.query.TranscriptRecordGrouper;
-import com.donggree.transcript.internal.domain.transcript.CourseRecordData;
+import com.donggree.transcript.internal.domain.transcript.CourseRecordEdit;
 import com.donggree.transcript.internal.domain.transcript.Transcript;
 import com.donggree.transcript.internal.domain.transcript.TranscriptCreateData;
 import com.donggree.transcript.internal.domain.transcript.TranscriptRepository;
@@ -106,34 +107,26 @@ public class TranscriptCommandService {
                 saved.getTotalCredits(), recordedCredits, saved.getTotalCredits() - recordedCredits);
     }
 
-    /**
-     * 기존 성적표의 수강 이력을 전송된 목록으로 통째 치환한다.
-     * 기존 이력 중 목록에 없는 것은 삭제되고, 새 항목은 추가되므로 수정·삭제·추가를 한 번에 반영한다.
-     * 치환 후 총취득학점과 평점 평균(GPA)을 재계산한다. 성적표가 없으면 예외를 던진다.
-     *
-     * @param memberId 로그인한 회원 ID
-     * @param courses  변경 후의 전체 수강 이력 목록
-     * @return 재계산된 총취득학점·GPA와 학기 오름차순으로 그룹핑한 전체 수강 이력
-     */
     @Transactional
-    public TranscriptUpdateResult replaceCourseRecords(Long memberId, List<CourseRecordCreateCommand> courses) {
+    public TranscriptUpdateResult updateCourseRecords(Long memberId, CourseRecordUpdateCommand command) {
         Transcript transcript = transcriptRepository
                 .findByMemberId(memberId)
                 .orElseThrow(() -> new GeneralException(TranscriptErrorCode.TRANSCRIPT_NOT_FOUND));
 
-        List<CourseRecordData> newRecords = courses.stream()
-                .map(c -> new CourseRecordData(
-                        c.semester(),
-                        c.courseTypeName(),
-                        c.areaName(),
-                        c.courseCode(),
-                        c.courseName(),
-                        c.credits(),
-                        c.grade(),
-                        c.retake()))
-                .toList();
-
-        transcript.replaceCourseRecords(newRecords);
+        if (command.deletedRecordIds() == null) {
+            // 기존 화면만 전체 교체를 허용한다. ID가 있는 요청을 전체 교체로 처리하지 않는다.
+            if (command.courses().stream().anyMatch(c -> c.recordId() != null)) {
+                throw new GeneralException(TranscriptErrorCode.INVALID_RECORD_SELECTION);
+            }
+            transcript.replaceCourseRecords(
+                    command.courses().stream().map(CourseRecordEdit::data).toList());
+        } else {
+            try {
+                transcript.editCourseRecords(command.courses(), command.deletedRecordIds());
+            } catch (Transcript.InvalidRecordSelection e) {
+                throw new GeneralException(TranscriptErrorCode.INVALID_RECORD_SELECTION, e, "course_validation");
+            }
+        }
         transcriptRepository.saveAndFlush(transcript);
 
         return new TranscriptUpdateResult(
