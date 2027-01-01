@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TranscriptLookupServiceImpl implements TranscriptLookupService {
     private final TranscriptRepository transcriptRepository;
     private final TranscriptViewMapper viewMapper;
+    private final TranscriptViewQueries viewQueries;
 
     @Override
     public Optional<TranscriptView> findById(Long transcriptId) {
@@ -22,7 +23,7 @@ public class TranscriptLookupServiceImpl implements TranscriptLookupService {
 
     @Override
     public Optional<TranscriptView> findByMemberId(Long memberId) {
-        return transcriptRepository.findWithCourseRecordsByMemberId(memberId).map(viewMapper::toView);
+        return viewQueries.findByMemberId(memberId).map(viewMapper::toView);
     }
 
     @Override
